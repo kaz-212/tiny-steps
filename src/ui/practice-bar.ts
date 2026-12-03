@@ -2,6 +2,8 @@ import { formatMoment } from '../controller/format';
 import type { BarView } from '../controller/practice-controller';
 import { momentAtPosition } from './bar-position';
 
+// This shares a shadow root with the badge and panel, whose class names (`.loop`, `.number`...) are
+// their own: name things here so they can't collide.
 const STYLE = `
   .bar { position: fixed; z-index: 2147483647; box-sizing: border-box; pointer-events: none;
          font: 11px/1 system-ui, sans-serif; color: #fff; touch-action: none; user-select: none; }
@@ -11,11 +13,11 @@ const STYLE = `
   .loops { position: absolute; inset: 0; }
   .ticks { position: absolute; inset: 0; }
   .played { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(255, 255, 255, 0.85); }
-  .loop { position: absolute; top: 0; bottom: 0; background: rgba(245, 158, 11, 0.4); box-sizing: border-box; }
-  .bar.full .loop { top: -3px; bottom: -3px; border-radius: 2px; }
-  .loop.active { background: rgba(245, 158, 11, 0.45); border: 2px solid #f59e0b; }
-  .bar.mini .loop:not(.active) { display: none; }
-  .bar.mini .loop.active { border: 0; background: #f59e0b; }
+  .range { position: absolute; top: 0; bottom: 0; background: rgba(245, 158, 11, 0.4); box-sizing: border-box; }
+  .bar.full .range { top: -3px; bottom: -3px; border-radius: 2px; }
+  .range.active { background: rgba(245, 158, 11, 0.45); border: 2px solid #f59e0b; }
+  .bar.mini .range:not(.active) { display: none; }
+  .bar.mini .range.active { border: 0; background: #f59e0b; }
   .tick { position: absolute; bottom: 0; width: 2px; height: 8px; margin-left: -1px; background: #fff;
           box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
   .bar.full .tick { bottom: 3px; height: 14px; }
@@ -37,10 +39,11 @@ const MINI_HEIGHT = 3;
 export interface PracticeBar {
   /**
    * Draws the bar along the bottom of `video` (null: hidden). `offset` lifts the full bar that far
-   * above the Video's bottom edge, to clear a site's own controls. The bar is full while the mouse
-   * is `overVideo` (or while dragging), and a minimal strip otherwise.
+   * above the Video's bottom edge, to clear a site's own controls, and stops `insetRight` short of
+   * its right edge, to clear a site's own button there. The bar is full while the mouse is
+   * `overVideo` (or while dragging), and a minimal strip otherwise.
    */
-  render(view: BarView | null, video: DOMRect | undefined, offset: number, overVideo: boolean): void;
+  render(view: BarView | null, video: DOMRect | undefined, placement: { offset: number; insetRight: number }, overVideo: boolean): void;
 }
 
 /** The tool's own bar along the bottom of a Video: a minimal strip, grown into the full bar under the mouse. */
@@ -115,7 +118,7 @@ export function createPracticeBar(shadow: ShadowRoot, onScrub: (moment: number) 
     loopsLayer.replaceChildren(
       ...view.loops.map((loop) => {
         const element = document.createElement('div');
-        element.className = loop.active ? 'loop active' : 'loop';
+        element.className = loop.active ? 'range active' : 'range';
         // A Loop saved against a longer Video is cut off at this Video's end.
         const start = Math.min(loop.start, view.length);
         element.style.left = percent(start, view.length);
@@ -140,7 +143,7 @@ export function createPracticeBar(shadow: ShadowRoot, onScrub: (moment: number) 
   }
 
   return {
-    render(view, video, offset, overVideo) {
+    render(view, video, { offset, insetRight }, overVideo) {
       shown = view;
       // Nothing to draw without a Video, or until its length is known.
       const hidden = !view || !video || view.length <= 0;
@@ -157,7 +160,7 @@ export function createPracticeBar(shadow: ShadowRoot, onScrub: (moment: number) 
       // The strip is always at the bottom edge; only the full bar is lifted clear of the site's controls.
       const lift = full ? Math.min(offset, Math.max(0, video.height - FULL_HEIGHT)) : 0;
       bar.style.left = `${video.left}px`;
-      bar.style.width = `${video.width}px`;
+      bar.style.width = `${Math.max(0, video.width - insetRight)}px`;
       bar.style.height = `${height}px`;
       bar.style.top = `${video.bottom - lift - height}px`;
 

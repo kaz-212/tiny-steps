@@ -75,12 +75,15 @@ export interface OverlayLayout {
   rightClearance: number;
   /** How far above the Video's bottom edge the full Practice Bar sits, to clear the site's own controls. */
   barOffset: number;
+  /** Width to leave clear at the Video's right edge for the Practice Bar, for the site's own button there. */
+  barInsetRight: number;
 }
 
 /** YouTube's own controls fill the bottom of its player (about 48px, more in full-screen). */
-export const YOUTUBE_LAYOUT: OverlayLayout = { badge: 'left', rightClearance: 0, barOffset: 64 };
+export const YOUTUBE_LAYOUT: OverlayLayout = { badge: 'left', rightClearance: 0, barOffset: 64, barInsetRight: 0 };
 /** Instagram puts its Reels title at the top left of the Video, and its like and comment buttons just right of it. */
-export const INSTAGRAM_LAYOUT: OverlayLayout = { badge: 'center', rightClearance: 72, barOffset: 0 };
+/** Instagram's mute button sits in the Reel's bottom right corner. */
+export const INSTAGRAM_LAYOUT: OverlayLayout = { badge: 'center', rightClearance: 72, barOffset: 0, barInsetRight: 72 };
 
 export interface Overlay {
   /** Draws the view state over `anchor` (the Video), or over the whole window if there is none. */
@@ -287,7 +290,7 @@ export function createOverlay(
 
       const overVideo =
         !!rect && pointer !== null && pointer.x >= rect.left && pointer.x <= rect.right && pointer.y >= rect.top && pointer.y <= rect.bottom;
-      practiceBar.render(view.bar, rect, layout.barOffset, overVideo);
+      practiceBar.render(view.bar, rect, { offset: layout.barOffset, insetRight: layout.barInsetRight }, overVideo);
 
       badge.hidden = !view.badge;
       moment.textContent = view.badge?.moment ?? 'no Video';

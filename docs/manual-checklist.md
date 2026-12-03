@@ -170,6 +170,7 @@ Instagram layout in `src/ui/overlay.ts` (where the badge, panel and Practice Bar
 ### Practice Bar
 - [ ] With the tool on and the mouse away from the Reel, a 3px strip shows along the Reel's bottom edge with the playhead, the Active Loop in amber and short Marker ticks (no numbers). Instagram has no bar of its own, so this is how far through the Reel you are.
 - [ ] Move the mouse over the Reel: it grows into the full bar at the bottom edge, with Marker numbers (1–9), Loops shaded, the Active Loop outlined in amber and a readout of the moment under the mouse. Move off: it shrinks back.
+- [ ] The bar stops short of the Reel's right edge, leaving Instagram's mute/unmute button in the bottom right corner clear: click it while the mouse is over the Reel and it still toggles sound. The badge's Loop label has no coloured block behind it.
 - [ ] Click and drag along it: the Reel moves there, playing or paused (and stays so). A click close to a Marker's tick lands exactly on that Marker.
 - [ ] Clicking or dragging the bar never pauses, mutes or likes the Reel, and doesn't open anything.
 - [ ] With a Loop active, click past its end: the Loop switches off with a pop-up.
