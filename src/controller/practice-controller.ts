@@ -1,6 +1,6 @@
 import { formatMoment } from './format';
 import { recognizeVideo } from './video-id';
-import type { Clock, Marker, Player, Store } from './ports';
+import type { Clock, Loop, Marker, Player, Store } from './ports';
 
 export interface KeyPress {
   /** `KeyboardEvent.key`, e.g. `` ` ``, ` ` (Space), `m`. */
@@ -17,7 +17,7 @@ export interface KeyResult {
 
 export interface ViewState {
   /** The badge on the Video; null while the tool is off. */
-  badge: { moment: string | null; speed: string | null } | null;
+  badge: { moment: string | null; speed: string | null; loop: string | null } | null;
   /** The current pop-up message, if any. */
   popup: string | null;
   /** The recognised Video, or null if the address isn't a Video. */
@@ -35,10 +35,10 @@ export interface PracticeController {
   keyPress(press: KeyPress): KeyResult;
   /**
    * Reports the Video now on the page (or none). While the tool is on, resolves once the Video's
-   * saved Markers have loaded. While it is off, nothing is loaded and it resolves at once.
+   * saved Markers and Loops have loaded. While it is off, nothing is loaded and it resolves at once.
    */
   videoChanged(video: VideoOnPage | null): Promise<void>;
-  /** Call regularly (every ~100ms) so the badge and pop-ups stay current. */
+  /** Call often (every ~25ms): it keeps the badge and pop-ups current and repeats the Active Loop. */
   tick(): void;
   view(): ViewState;
 }
@@ -57,7 +57,16 @@ const NUDGES: Record<string, (shift: boolean) => number> = {
   x: (shift) => (shift ? 5 : 1),
 };
 const MARKER_JUMP_KEYS = /^[1-9]$/;
-const MARKER_NAME = /^Marker (\d+)$/;
+const PRE_ROLL = 0.05;
+const LOOP_TRIM = 0.1;
+/** Which edge of the Active Loop a trim key moves, and by how much. */
+type LoopEdge = 'start' | 'end';
+const LOOP_TRIMS: Record<string, { edge: LoopEdge; seconds: number }> = {
+  ',': { edge: 'start', seconds: -LOOP_TRIM },
+  '.': { edge: 'start', seconds: LOOP_TRIM },
+  '<': { edge: 'end', seconds: -LOOP_TRIM },
+  '>': { edge: 'end', seconds: LOOP_TRIM },
+};
 const NORMAL_SPEED = 1;
 const SPEED_STEP_PERCENT = 5;
 const MIN_SPEED_PERCENT = 25;
@@ -67,10 +76,15 @@ function speedLabel(speed: number): string {
   return `${Math.round(speed * 100)}%`;
 }
 
-/** "Marker N", one more than the highest N among the auto-named Markers, so numbers aren't reused. */
-function nextMarkerName(markers: Marker[]): string {
-  const numbers = markers.map((marker) => Number(MARKER_NAME.exec(marker.name)?.[1] ?? 0));
-  return `Marker ${Math.max(0, ...numbers) + 1}`;
+/** "Marker N" or "Loop N": one more than the highest N among the auto-named items, so numbers aren't reused. */
+function nextName(kind: 'Marker' | 'Loop', items: { name: string }[]): string {
+  const pattern = new RegExp(`^${kind} (\\d+)$`);
+  const numbers = items.map((item) => Number(pattern.exec(item.name)?.[1] ?? 0));
+  return `${kind} ${Math.max(0, ...numbers) + 1}`;
+}
+
+function describeLoop(loop: Loop): string {
+  return `${formatMoment(loop.start)}–${formatMoment(loop.end)}`;
 }
 
 /** Round off float noise (4.3 + 0.1) so moments stay tidy. */
@@ -85,12 +99,17 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
   let address = '';
   let readTitle: VideoOnPage['title'];
   /**
-   * The current Video's Markers, in the order they were added. Saved Markers are read only while
-   * the tool is on ("idle" otherwise), so a switched-off tool never touches the Store.
+   * The current Video's Markers and Loops, in the order they were added. They are read from the
+   * Store only while the tool is on ("idle" otherwise), so a switched-off tool never touches it.
    */
   let markers: Marker[] = [];
-  let markersState: 'idle' | 'loading' | 'loaded' | 'failed' = 'idle';
-  let markersLoading: Promise<void> = Promise.resolve();
+  let loops: Loop[] = [];
+  /** The one Loop currently repeating, if any. Not saved: a revisit starts in free play. */
+  let activeLoopId: string | null = null;
+  /** Where `[` was pressed (Pre-roll applied) and the moment it was pressed at, until `]` finishes the Loop. */
+  let pendingStart: { start: number; marked: number } | null = null;
+  let savedState: 'idle' | 'loading' | 'loaded' | 'failed' = 'idle';
+  let savedLoading: Promise<void> = Promise.resolve();
   /** Changes whenever a load starts or is abandoned, so a late answer can tell it is out of date. */
   let loadToken = 0;
   /** True once the Store holds a record for the current Video. */
@@ -98,6 +117,10 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
   /** The title already saved for the current Video, kept when only refreshing when it was opened. */
   let savedTitle: string | null = null;
   let popup: { message: string; until: number } | null = null;
+
+  function activeLoop(): Loop | undefined {
+    return loops.find((loop) => loop.id === activeLoopId);
+  }
 
   function showPopup(message: string) {
     popup = { message, until: clock.now() + POPUP_MS };
@@ -109,6 +132,11 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
 
   function badgeMoment(): string | null {
     return player ? formatMoment(player.currentTime()) : null;
+  }
+
+  function loopLabel(): string | null {
+    const loop = activeLoop();
+    return loop ? `${loop.name} ${describeLoop(loop)}` : null;
   }
 
   function resetSpeed(target: Player | null) {
@@ -137,69 +165,85 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
         title: savedTitle,
         lastOpened: clock.now(),
         markers,
+        loops,
       })
-      .catch(() => showPopup("Could not save this Video's Markers"));
+      .catch(() => showPopup("Could not save this Video's Markers and Loops"));
   }
 
-  /** Forgets the current Video's Markers and abandons any load in flight. */
-  function unloadMarkers() {
+  /** Forgets the current Video's Markers and Loops and abandons any load in flight. */
+  function unloadSaved() {
     loadToken++;
     markers = [];
-    markersState = 'idle';
-    markersLoading = Promise.resolve();
+    loops = [];
+    activeLoopId = null;
+    pendingStart = null;
+    savedState = 'idle';
+    savedLoading = Promise.resolve();
     hasRecord = false;
     savedTitle = null;
   }
 
-  /** Reads the current Video's saved Markers. Resolves when the Store has answered. */
-  function loadMarkers(): Promise<void> {
-    unloadMarkers();
-    if (!videoId) return markersLoading;
+  /** Reads the current Video's saved Markers and Loops. Resolves when the Store has answered. */
+  function loadSaved(): Promise<void> {
+    unloadSaved();
+    if (!videoId) return savedLoading;
     const token = loadToken;
     const forVideoId = videoId;
-    markersState = 'loading';
-    markersLoading = (async () => {
+    savedState = 'loading';
+    savedLoading = (async () => {
       let record;
       try {
         record = await store.load(forVideoId);
       } catch {
-        if (token === loadToken) markersState = 'failed';
+        if (token === loadToken) savedState = 'failed';
         return;
       }
       // The musician may have switched off or moved on while the Store was answering.
       if (token !== loadToken) return;
       markers = record?.markers ?? [];
-      markersState = 'loaded';
+      loops = record?.loops ?? [];
+      savedState = 'loaded';
       hasRecord = record !== undefined;
       savedTitle = record?.title ?? null;
       // Opening a practised Video counts as opening it.
       if (hasRecord) saveRecord({ freshTitle: false });
     })();
-    return markersLoading;
+    return savedLoading;
   }
 
   /**
-   * Runs a Marker action once the saved Markers are loaded, so adding one can't overwrite them.
+   * Runs a Marker or Loop action once the saved ones are loaded, so adding one can't overwrite them.
    * A key pressed while they are still loading waits its turn (a few milliseconds at most).
    */
-  function withMarkers(action: (player: Player) => void) {
+  function withSaved(action: (player: Player) => void) {
     const run = () => {
       if (!player) return;
-      if (markersState === 'failed') showPopup("Could not load this Video's Markers");
-      else if (markersState === 'loaded') action(player);
+      if (savedState === 'failed') showPopup("Could not load this Video's Markers and Loops");
+      else if (savedState === 'loaded') action(player);
     };
-    if (markersState !== 'loading') return run();
+    if (savedState !== 'loading') return run();
     const token = loadToken;
-    markersLoading = markersLoading.then(() => {
+    savedLoading = savedLoading.then(() => {
       if (token === loadToken) run();
     });
   }
 
   function addMarker(player: Player) {
-    const marker = { id: crypto.randomUUID(), name: nextMarkerName(markers), moment: roundMoment(player.currentTime()) };
+    const marker = { id: crypto.randomUUID(), name: nextName('Marker', markers), moment: roundMoment(player.currentTime()) };
     markers = [...markers, marker];
     saveRecord({ freshTitle: true });
     showPopup(`${marker.name} added at ${formatMoment(marker.moment)}`);
+  }
+
+  /**
+   * Switches the Active Loop off if `moment` is past its end (it would only pull the Video back to
+   * the start). Returns what to tell the musician, or null if the Loop is unaffected.
+   */
+  function switchOffLoopIfPassed(moment: number): string | null {
+    const loop = activeLoop();
+    if (!loop || moment <= loop.end) return null;
+    activeLoopId = null;
+    return `${loop.name} switched off (moved past its end)`;
   }
 
   function jumpToMarker(player: Player, number: number) {
@@ -209,8 +253,77 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
       showPopup(`No Marker ${number}`);
       return;
     }
+    const loopNote = switchOffLoopIfPassed(marker.moment);
     player.jumpTo(marker.moment);
-    showPopup(`Jumped to ${marker.name} at ${formatMoment(marker.moment)}`);
+    showPopup([`Jumped to ${marker.name} at ${formatMoment(marker.moment)}`, loopNote].filter(Boolean).join(' · '));
+  }
+
+  function markLoopStart(player: Player) {
+    const marked = roundMoment(player.currentTime());
+    pendingStart = { start: roundMoment(Math.max(0, marked - PRE_ROLL)), marked };
+    showPopup(`Loop start set at ${formatMoment(marked)}`);
+  }
+
+  function markLoopEnd(player: Player) {
+    if (!pendingStart) {
+      showPopup('Press [ first to mark where the Loop starts');
+      return;
+    }
+    const end = roundMoment(player.currentTime());
+    // The end is judged against where [ was pressed; Pre-roll only moves the start earlier after that.
+    if (end <= pendingStart.marked) {
+      showPopup(`The end must come after the start (${formatMoment(pendingStart.marked)})`);
+      return;
+    }
+    const loop = { id: crypto.randomUUID(), name: nextName('Loop', loops), start: pendingStart.start, end };
+    pendingStart = null;
+    loops = [...loops, loop];
+    activeLoopId = loop.id;
+    player.jumpTo(loop.start);
+    saveRecord({ freshTitle: true });
+    showPopup(`${loop.name} made: ${describeLoop(loop)}`);
+  }
+
+  /** Off if one is active; otherwise the most recent Loop back on. */
+  function toggleLoop() {
+    const loop = activeLoop() ?? loops[loops.length - 1];
+    if (!loop) {
+      showPopup('No Loops yet');
+      return;
+    }
+    const switchingOff = loop.id === activeLoopId;
+    activeLoopId = switchingOff ? null : loop.id;
+    showPopup(`${loop.name} ${switchingOff ? 'off' : 'on'}`);
+  }
+
+  function restartLoop(player: Player) {
+    const loop = activeLoop();
+    if (!loop) {
+      showPopup('No Active Loop');
+      return;
+    }
+    player.jumpTo(loop.start);
+    showPopup(`Back to the start of ${loop.name} at ${formatMoment(loop.start)}`);
+  }
+
+  function trimLoop(player: Player, { edge, seconds }: { edge: LoopEdge; seconds: number }) {
+    const loop = activeLoop();
+    if (!loop) {
+      showPopup('No Active Loop');
+      return;
+    }
+    const length = player.duration();
+    let moved = roundMoment(loop[edge] + seconds);
+    // Edges stay within the Video (a length of 0 means it isn't known yet, so there is no end to stop at).
+    moved = Math.max(0, length > 0 ? Math.min(length, moved) : moved);
+    // The start stays before the end: an edge that would reach the other one stays put.
+    const valid = edge === 'start' ? moved < loop.end : moved > loop.start;
+    if (valid) {
+      const trimmed = { ...loop, [edge]: moved };
+      loops = loops.map((each) => (each.id === loop.id ? trimmed : each));
+      saveRecord({ freshTitle: true });
+    }
+    showPopup(`${loop.name}: ${describeLoop(activeLoop()!)}`);
   }
 
   function nudge(player: Player, seconds: number) {
@@ -218,7 +331,10 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
     const target = Math.max(0, player.currentTime() + seconds);
     // A length of 0 means the Video's length isn't known yet, so there is no end to stop at.
     const bounded = length > 0 ? Math.min(length, target) : target;
-    player.jumpTo(roundMoment(bounded));
+    const moment = roundMoment(bounded);
+    const loopNote = switchOffLoopIfPassed(moment);
+    player.jumpTo(moment);
+    if (loopNote) showPopup(loopNote);
   }
 
   return {
@@ -229,9 +345,9 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
         if (on && !player) showPopup('No Video found');
         if (!on) {
           resetSpeed(player);
-          unloadMarkers();
+          unloadSaved();
         } else {
-          void loadMarkers();
+          void loadSaved();
         }
         return { handled: true };
       }
@@ -246,11 +362,32 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
         return { handled: true };
       }
       if (on && player && key.toLowerCase() === 'm') {
-        if (!repeat) withMarkers(addMarker);
+        if (!repeat) withSaved(addMarker);
         return { handled: true };
       }
       if (on && player && MARKER_JUMP_KEYS.test(key)) {
-        withMarkers((target) => jumpToMarker(target, Number(key)));
+        withSaved((target) => jumpToMarker(target, Number(key)));
+        return { handled: true };
+      }
+      if (on && player && key === '[') {
+        if (!repeat) withSaved(markLoopStart);
+        return { handled: true };
+      }
+      if (on && player && key === ']') {
+        if (!repeat) withSaved(markLoopEnd);
+        return { handled: true };
+      }
+      if (on && player && key.toLowerCase() === 'l') {
+        if (!repeat) withSaved(toggleLoop);
+        return { handled: true };
+      }
+      if (on && player && key.toLowerCase() === 'r') {
+        withSaved(restartLoop);
+        return { handled: true };
+      }
+      const trim = LOOP_TRIMS[key];
+      if (on && player && trim) {
+        withSaved((target) => trimLoop(target, trim));
         return { handled: true };
       }
       const nudgeSeconds = NUDGES[key.toLowerCase()]?.(shift);
@@ -275,13 +412,23 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
       address = video?.address ?? '';
       readTitle = video?.title;
       if (!videoIdChanged) return Promise.resolve();
-      if (on) return loadMarkers();
-      unloadMarkers();
+      if (on) return loadSaved();
+      unloadSaved();
       return Promise.resolve();
     },
-    tick: expirePopup,
+    tick() {
+      expirePopup();
+      const loop = activeLoop();
+      if (!on || !player || !loop || player.currentTime() < loop.end) return;
+      // A Video that has played to its very end stops there, so a Loop ending there must restart it.
+      const stoppedAtEnd = player.paused() && player.duration() > 0 && player.currentTime() >= player.duration();
+      player.jumpTo(loop.start);
+      if (stoppedAtEnd) player.play();
+    },
     view: () => ({
-      badge: on ? { moment: badgeMoment(), speed: player ? speedLabel(player.speed()) : null } : null,
+      badge: on
+        ? { moment: badgeMoment(), speed: player ? speedLabel(player.speed()) : null, loop: loopLabel() }
+        : null,
       popup: popup?.message ?? null,
       videoId,
     }),
