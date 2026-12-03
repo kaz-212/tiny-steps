@@ -4,6 +4,9 @@ import { createPracticeController, type PracticeController } from './practice-co
 
 const YOUTUBE_VIDEO = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
 
+/** Lets the controller's pending Store reads and writes finish. */
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve));
+
 describe('Practice Controller', () => {
   let player: FakePlayer;
   let clock: FakeClock;
@@ -269,8 +272,9 @@ describe('Practice Controller', () => {
   describe('adding Markers with M', () => {
     const press = (key: string, shift = false) => controller.keyPress({ key, shift });
 
-    beforeEach(() => {
+    beforeEach(async () => {
       press('`');
+      await settle();
     });
 
     it('adds an auto-named Marker at the current moment, with a pop-up', () => {
@@ -322,8 +326,9 @@ describe('Practice Controller', () => {
       press('m');
     };
 
-    beforeEach(() => {
+    beforeEach(async () => {
       press('`');
+      await settle();
     });
 
     it('jumps to the Marker, with a pop-up', () => {
@@ -398,18 +403,26 @@ describe('Practice Controller', () => {
     const OTHER_VIDEO = 'https://www.youtube.com/watch?v=abcdefghijk';
     const press = (key: string) => controller.keyPress({ key, shift: false });
     const recordFor = (videoId: string) => store.records.get(videoId);
+    const switchOn = async () => {
+      press('`');
+      await settle();
+    };
 
-    /** A fresh controller, as after a page reload, sharing the same Store. */
-    async function reload(address = YOUTUBE_VIDEO) {
-      const reloaded = createPracticeController({ store, clock });
+    /** A fresh controller with the tool off, as after a page reload, sharing the same Store. */
+    async function reload(address = YOUTUBE_VIDEO, sharedStore: FakeStore = store) {
+      const reloaded = createPracticeController({ store: sharedStore, clock });
       const reloadedPlayer = new FakePlayer();
       await reloaded.videoChanged({ address, player: reloadedPlayer });
-      return { controller: reloaded, player: reloadedPlayer };
+      const switchOnAgain = async () => {
+        reloaded.keyPress({ key: '`', shift: false });
+        await settle();
+      };
+      return { controller: reloaded, player: reloadedPlayer, switchOn: switchOnAgain };
     }
 
-    it('saves the Video\'s record automatically when a Marker is added', () => {
+    it("saves the Video's record automatically when a Marker is added", async () => {
       clock.ms = 5000;
-      press('`');
+      await switchOn();
       player.moment = 12.5;
       press('m');
 
@@ -421,8 +434,8 @@ describe('Practice Controller', () => {
       });
     });
 
-    it('gives each Marker its own ID', () => {
-      press('`');
+    it('gives each Marker its own ID', async () => {
+      await switchOn();
       press('m');
       press('m');
 
@@ -431,7 +444,7 @@ describe('Practice Controller', () => {
     });
 
     it('does not save a record for a Video that has no Markers', async () => {
-      press('`');
+      await switchOn();
       await controller.videoChanged({ address: OTHER_VIDEO, player });
       press(' ');
 
@@ -439,7 +452,7 @@ describe('Practice Controller', () => {
     });
 
     it('saves the title read from the page, or none if it cannot be read', async () => {
-      press('`');
+      await switchOn();
       await controller.videoChanged({ address: YOUTUBE_VIDEO, player, title: () => 'Blackbird lesson' });
       press('m');
       expect(recordFor('youtube:dQw4w9WgXcQ')?.title).toBe('Blackbird lesson');
@@ -450,7 +463,7 @@ describe('Practice Controller', () => {
     });
 
     it('keeps the saved title when only refreshing when the Video was opened', async () => {
-      press('`');
+      await switchOn();
       await controller.videoChanged({ address: YOUTUBE_VIDEO, player, title: () => 'Blackbird lesson' });
       press('m');
       clock.ms = 90_000;
@@ -459,19 +472,20 @@ describe('Practice Controller', () => {
       // The page title can still be the previous Video's just after navigating.
       await reloaded.videoChanged({ address: YOUTUBE_VIDEO, player, title: () => 'Previous Video' });
       reloaded.keyPress({ key: '`', shift: false });
+      await settle();
 
       expect(recordFor('youtube:dQw4w9WgXcQ')).toMatchObject({ title: 'Blackbird lesson', lastOpened: 90_000 });
     });
 
     it('brings the Markers back after a page reload', async () => {
-      press('`');
+      await switchOn();
       player.moment = 30;
       press('m');
       player.moment = 10;
       press('m');
 
       const after = await reload();
-      after.controller.keyPress({ key: '`', shift: false });
+      await after.switchOn();
       after.controller.keyPress({ key: '2', shift: false });
 
       expect(after.player.moment).toBe(30);
@@ -482,19 +496,19 @@ describe('Practice Controller', () => {
       'https://www.youtube.com/shorts/dQw4w9WgXcQ',
       'https://www.youtube.com/watch?list=PL123&v=dQw4w9WgXcQ',
     ])('brings the Markers back on a visit from %s', async (address) => {
-      press('`');
+      await switchOn();
       player.moment = 30;
       press('m');
 
       const after = await reload(address);
-      after.controller.keyPress({ key: '`', shift: false });
+      await after.switchOn();
       after.controller.keyPress({ key: '1', shift: false });
 
       expect(after.player.moment).toBe(30);
     });
 
     it('brings the Markers back when moving away to another Video and then returning', async () => {
-      press('`');
+      await switchOn();
       player.moment = 30;
       press('m');
 
@@ -507,8 +521,8 @@ describe('Practice Controller', () => {
       expect(player.moment).toBe(30);
     });
 
-    it('keeps each Video\'s Markers apart', async () => {
-      press('`');
+    it("keeps each Video's Markers apart", async () => {
+      await switchOn();
       player.moment = 30;
       press('m');
       await controller.videoChanged({ address: OTHER_VIDEO, player });
@@ -520,20 +534,19 @@ describe('Practice Controller', () => {
     });
 
     it('names the next Marker one more than the highest auto-numbered one, leaving gaps alone', async () => {
-      const markers = [
-        { id: 'a', name: 'Marker 1', moment: 5 },
-        { id: 'b', name: 'bar 9 fill', moment: 9 },
-        { id: 'c', name: 'Marker 3', moment: 12 },
-      ];
       store.records.set('youtube:dQw4w9WgXcQ', {
         videoId: 'youtube:dQw4w9WgXcQ',
         address: YOUTUBE_VIDEO,
         title: null,
         lastOpened: 0,
-        markers,
+        markers: [
+          { id: 'a', name: 'Marker 1', moment: 5 },
+          { id: 'b', name: 'bar 9 fill', moment: 9 },
+          { id: 'c', name: 'Marker 3', moment: 12 },
+        ],
       });
       const after = await reload();
-      after.controller.keyPress({ key: '`', shift: false });
+      await after.switchOn();
 
       after.controller.keyPress({ key: 'm', shift: false });
       expect(after.controller.view().popup).toBe('Marker 4 added at 0:00.0');
@@ -542,12 +555,12 @@ describe('Practice Controller', () => {
     });
 
     it('keeps the saved Markers when one is added after a revisit', async () => {
-      press('`');
+      await switchOn();
       player.moment = 30;
       press('m');
 
       const after = await reload();
-      after.controller.keyPress({ key: '`', shift: false });
+      await after.switchOn();
       after.player.moment = 5;
       after.controller.keyPress({ key: 'm', shift: false });
 
@@ -555,29 +568,80 @@ describe('Practice Controller', () => {
     });
 
     it('records when the Video was last opened, on a revisit with the tool on', async () => {
-      press('`');
+      await switchOn();
       press('m');
       clock.ms = 90_000;
 
       const after = await reload();
       expect(recordFor('youtube:dQw4w9WgXcQ')?.lastOpened).toBe(0);
-      after.controller.keyPress({ key: '`', shift: false });
+      await after.switchOn();
 
       expect(recordFor('youtube:dQw4w9WgXcQ')?.lastOpened).toBe(90_000);
     });
 
-    it('does not touch a saved record while the tool is off', async () => {
-      press('`');
+    it('records when a practised Video was opened by moving to it with the tool on', async () => {
+      await switchOn();
       press('m');
+      await controller.videoChanged({ address: OTHER_VIDEO, player });
       clock.ms = 90_000;
 
-      await reload();
+      await controller.videoChanged({ address: YOUTUBE_VIDEO, player });
 
-      expect(recordFor('youtube:dQw4w9WgXcQ')?.lastOpened).toBe(0);
+      expect(recordFor('youtube:dQw4w9WgXcQ')?.lastOpened).toBe(90_000);
     });
 
-    it('waits for the saved Markers to load rather than overwriting them, still keeping the keys from the site', async () => {
-      press('`');
+    describe('while the tool is off', () => {
+      it('never reads or writes the Store, however many Videos come and go', async () => {
+        store.records.set('youtube:dQw4w9WgXcQ', {
+          videoId: 'youtube:dQw4w9WgXcQ',
+          address: YOUTUBE_VIDEO,
+          title: null,
+          lastOpened: 0,
+          markers: [{ id: 'a', name: 'Marker 1', moment: 5 }],
+        });
+
+        await controller.videoChanged({ address: OTHER_VIDEO, player });
+        await controller.videoChanged({ address: YOUTUBE_VIDEO, player });
+        await controller.videoChanged(null);
+        controller.tick();
+
+        expect(store.loads).toBe(0);
+        expect(store.saves).toBe(0);
+        expect(recordFor('youtube:dQw4w9WgXcQ')?.lastOpened).toBe(0);
+      });
+
+      it('stops touching the Store once switched off, forgetting the Markers', async () => {
+        await switchOn();
+        player.moment = 30;
+        press('m');
+        press('`');
+        const loadsBefore = store.loads;
+        const savesBefore = store.saves;
+
+        await controller.videoChanged({ address: OTHER_VIDEO, player });
+        await controller.videoChanged({ address: YOUTUBE_VIDEO, player });
+
+        expect(store.loads).toBe(loadsBefore);
+        expect(store.saves).toBe(savesBefore);
+      });
+
+      it('reads the Store afresh on switching back on, picking up changes made in another tab', async () => {
+        await switchOn();
+        press('`');
+        const otherTab = await reload();
+        await otherTab.switchOn();
+        otherTab.player.moment = 44;
+        otherTab.controller.keyPress({ key: 'm', shift: false });
+
+        await switchOn();
+        press('1');
+
+        expect(player.moment).toBe(44);
+      });
+    });
+
+    it('lets a key pressed right after switching on wait for the saved Markers rather than overwriting them', async () => {
+      await switchOn();
       player.moment = 30;
       press('m');
       const slowStore = new FakeStore();
@@ -589,23 +653,47 @@ describe('Practice Controller', () => {
         await gate;
         return originalLoad(videoId);
       };
-      const reloaded = createPracticeController({ store: slowStore, clock });
-      const reloadedPlayer = new FakePlayer();
-      const loading = reloaded.videoChanged({ address: YOUTUBE_VIDEO, player: reloadedPlayer });
-      reloaded.keyPress({ key: '`', shift: false });
+      const slow = await reload(YOUTUBE_VIDEO, slowStore);
 
-      expect(reloaded.keyPress({ key: 'm', shift: false })).toEqual({ handled: true });
-      expect(reloaded.view().popup).toBe('Still loading this Video\'s Markers');
+      slow.controller.keyPress({ key: '`', shift: false });
+      expect(slow.controller.keyPress({ key: 'm', shift: false })).toEqual({ handled: true });
+      expect(slow.controller.keyPress({ key: '1', shift: false })).toEqual({ handled: true });
       expect(slowStore.records.get('youtube:dQw4w9WgXcQ')?.markers).toHaveLength(1);
 
       release();
-      await loading;
-      reloaded.keyPress({ key: '1', shift: false });
-      expect(reloadedPlayer.moment).toBe(30);
+      await settle();
+
+      expect(slowStore.records.get('youtube:dQw4w9WgXcQ')?.markers.map((m) => m.moment)).toEqual([30, 0]);
+      // The two Markers are now 0:00.0 and 0:30.0, so `1` jumped to the new one at the start.
+      expect(slow.player.moment).toBe(0);
+    });
+
+    it('drops keys that were waiting if the tool is switched off before the Markers arrive', async () => {
+      await switchOn();
+      press('m');
+      const slowStore = new FakeStore();
+      slowStore.records = store.records;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const originalLoad = slowStore.load.bind(slowStore);
+      slowStore.load = async (videoId) => {
+        await gate;
+        return originalLoad(videoId);
+      };
+      const slow = await reload(YOUTUBE_VIDEO, slowStore);
+      slow.controller.keyPress({ key: '`', shift: false });
+      slow.controller.keyPress({ key: 'm', shift: false });
+
+      slow.controller.keyPress({ key: '`', shift: false });
+      release();
+      await settle();
+
+      expect(slowStore.records.get('youtube:dQw4w9WgXcQ')?.markers).toHaveLength(1);
+      expect(slowStore.saves).toBe(0);
     });
 
     it('ignores a load that finishes after the Video has changed again', async () => {
-      press('`');
+      await switchOn();
       player.moment = 30;
       press('m');
       const lateStore = new FakeStore();
@@ -619,9 +707,9 @@ describe('Practice Controller', () => {
       };
       const reloaded = createPracticeController({ store: lateStore, clock });
       const reloadedPlayer = new FakePlayer();
+      reloaded.keyPress({ key: '`', shift: false });
       const first = reloaded.videoChanged({ address: YOUTUBE_VIDEO, player: reloadedPlayer });
       await reloaded.videoChanged({ address: OTHER_VIDEO, player: reloadedPlayer });
-      reloaded.keyPress({ key: '`', shift: false });
       release();
       await first;
 
@@ -635,14 +723,32 @@ describe('Practice Controller', () => {
       brokenStore.load = async () => {
         throw new Error('storage unavailable');
       };
-      const broken = createPracticeController({ store: brokenStore, clock });
-      await broken.videoChanged({ address: YOUTUBE_VIDEO, player });
-      broken.keyPress({ key: '`', shift: false });
+      const broken = await reload(YOUTUBE_VIDEO, brokenStore);
+      await broken.switchOn();
 
-      expect(broken.keyPress({ key: 'm', shift: false })).toEqual({ handled: true });
+      expect(broken.controller.keyPress({ key: 'm', shift: false })).toEqual({ handled: true });
 
-      expect(broken.view().popup).toBe('Could not load this Video\'s Markers');
+      expect(broken.controller.view().popup).toBe("Could not load this Video's Markers");
       expect(brokenStore.records.size).toBe(0);
+    });
+
+    it('tries loading again the next time the tool is switched on', async () => {
+      let failing = true;
+      const flakyStore = new FakeStore();
+      const originalLoad = flakyStore.load.bind(flakyStore);
+      flakyStore.load = async (videoId) => {
+        if (failing) throw new Error('storage unavailable');
+        return originalLoad(videoId);
+      };
+      const flaky = await reload(YOUTUBE_VIDEO, flakyStore);
+      await flaky.switchOn();
+      flaky.controller.keyPress({ key: '`', shift: false });
+      failing = false;
+      await flaky.switchOn();
+
+      flaky.controller.keyPress({ key: 'm', shift: false });
+
+      expect(flaky.controller.view().popup).toBe('Marker 1 added at 0:00.0');
     });
 
     it('says so when a Marker cannot be saved', async () => {
@@ -650,14 +756,13 @@ describe('Practice Controller', () => {
       brokenStore.save = async () => {
         throw new Error('storage full');
       };
-      const broken = createPracticeController({ store: brokenStore, clock });
-      await broken.videoChanged({ address: YOUTUBE_VIDEO, player });
-      broken.keyPress({ key: '`', shift: false });
+      const broken = await reload(YOUTUBE_VIDEO, brokenStore);
+      await broken.switchOn();
 
-      broken.keyPress({ key: 'm', shift: false });
-      await new Promise((resolve) => setTimeout(resolve));
+      broken.controller.keyPress({ key: 'm', shift: false });
+      await settle();
 
-      expect(broken.view().popup).toBe('Could not save this Video\'s Markers');
+      expect(broken.controller.view().popup).toBe("Could not save this Video's Markers");
     });
   });
 

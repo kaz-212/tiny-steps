@@ -34,8 +34,8 @@ export interface VideoOnPage {
 export interface PracticeController {
   keyPress(press: KeyPress): KeyResult;
   /**
-   * Reports the Video now on the page (or none). Resolves once the Video's saved Markers have
-   * been loaded, which is when Marker keys start working for it.
+   * Reports the Video now on the page (or none). While the tool is on, resolves once the Video's
+   * saved Markers have loaded. While it is off, nothing is loaded and it resolves at once.
    */
   videoChanged(video: VideoOnPage | null): Promise<void>;
   /** Call regularly (every ~100ms) so the badge and pop-ups stay current. */
@@ -84,9 +84,15 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
   let videoId: string | null = null;
   let address = '';
   let readTitle: VideoOnPage['title'];
-  /** The current Video's Markers, in the order they were added. Valid only once `markersState` is "loaded". */
+  /**
+   * The current Video's Markers, in the order they were added. Saved Markers are read only while
+   * the tool is on ("idle" otherwise), so a switched-off tool never touches the Store.
+   */
   let markers: Marker[] = [];
-  let markersState: 'loading' | 'loaded' | 'failed' = 'loading';
+  let markersState: 'idle' | 'loading' | 'loaded' | 'failed' = 'idle';
+  let markersLoading: Promise<void> = Promise.resolve();
+  /** Changes whenever a load starts or is abandoned, so a late answer can tell it is out of date. */
+  let loadToken = 0;
   /** True once the Store holds a record for the current Video. */
   let hasRecord = false;
   /** The title already saved for the current Video, kept when only refreshing when it was opened. */
@@ -135,32 +141,61 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
       .catch(() => showPopup("Could not save this Video's Markers"));
   }
 
-  async function loadMarkers(forVideoId: string) {
-    let record;
-    try {
-      record = await store.load(forVideoId);
-    } catch {
-      if (videoId === forVideoId) markersState = 'failed';
-      return;
-    }
-    // The musician may have moved on while the Store was answering.
-    if (videoId !== forVideoId) return;
-    markers = record?.markers ?? [];
-    markersState = 'loaded';
-    hasRecord = record !== undefined;
-    savedTitle = record?.title ?? null;
-    if (on && hasRecord) saveRecord({ freshTitle: false });
+  /** Forgets the current Video's Markers and abandons any load in flight. */
+  function unloadMarkers() {
+    loadToken++;
+    markers = [];
+    markersState = 'idle';
+    markersLoading = Promise.resolve();
+    hasRecord = false;
+    savedTitle = null;
   }
 
-  /** Markers need the saved ones loaded first; otherwise adding one could overwrite them. */
-  function markersReady(): boolean {
-    if (markersState === 'loading') showPopup("Still loading this Video's Markers");
-    if (markersState === 'failed') showPopup("Could not load this Video's Markers");
-    return markersState === 'loaded';
+  /** Reads the current Video's saved Markers. Resolves when the Store has answered. */
+  function loadMarkers(): Promise<void> {
+    unloadMarkers();
+    if (!videoId) return markersLoading;
+    const token = loadToken;
+    const forVideoId = videoId;
+    markersState = 'loading';
+    markersLoading = (async () => {
+      let record;
+      try {
+        record = await store.load(forVideoId);
+      } catch {
+        if (token === loadToken) markersState = 'failed';
+        return;
+      }
+      // The musician may have switched off or moved on while the Store was answering.
+      if (token !== loadToken) return;
+      markers = record?.markers ?? [];
+      markersState = 'loaded';
+      hasRecord = record !== undefined;
+      savedTitle = record?.title ?? null;
+      // Opening a practised Video counts as opening it.
+      if (hasRecord) saveRecord({ freshTitle: false });
+    })();
+    return markersLoading;
+  }
+
+  /**
+   * Runs a Marker action once the saved Markers are loaded, so adding one can't overwrite them.
+   * A key pressed while they are still loading waits its turn (a few milliseconds at most).
+   */
+  function withMarkers(action: (player: Player) => void) {
+    const run = () => {
+      if (!player) return;
+      if (markersState === 'failed') showPopup("Could not load this Video's Markers");
+      else if (markersState === 'loaded') action(player);
+    };
+    if (markersState !== 'loading') return run();
+    const token = loadToken;
+    markersLoading = markersLoading.then(() => {
+      if (token === loadToken) run();
+    });
   }
 
   function addMarker(player: Player) {
-    if (!markersReady()) return;
     const marker = { id: crypto.randomUUID(), name: nextMarkerName(markers), moment: roundMoment(player.currentTime()) };
     markers = [...markers, marker];
     saveRecord({ freshTitle: true });
@@ -168,7 +203,6 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
   }
 
   function jumpToMarker(player: Player, number: number) {
-    if (!markersReady()) return;
     const ordered = [...markers].sort((a, b) => a.moment - b.moment);
     const marker = ordered[number - 1];
     if (!marker) {
@@ -193,8 +227,12 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
         if (repeat) return { handled: true };
         on = !on;
         if (on && !player) showPopup('No Video found');
-        if (!on) resetSpeed(player);
-        if (on && markersState === 'loaded' && hasRecord) saveRecord({ freshTitle: false });
+        if (!on) {
+          resetSpeed(player);
+          unloadMarkers();
+        } else {
+          void loadMarkers();
+        }
         return { handled: true };
       }
       if (on && player && key === ' ') {
@@ -208,11 +246,11 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
         return { handled: true };
       }
       if (on && player && key.toLowerCase() === 'm') {
-        if (!repeat) addMarker(player);
+        if (!repeat) withMarkers(addMarker);
         return { handled: true };
       }
       if (on && player && MARKER_JUMP_KEYS.test(key)) {
-        jumpToMarker(player, Number(key));
+        withMarkers((target) => jumpToMarker(target, Number(key)));
         return { handled: true };
       }
       const nudgeSeconds = NUDGES[key.toLowerCase()]?.(shift);
@@ -237,11 +275,9 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
       address = video?.address ?? '';
       readTitle = video?.title;
       if (!videoIdChanged) return Promise.resolve();
-      markers = [];
-      markersState = 'loading';
-      hasRecord = false;
-      savedTitle = null;
-      return nextVideoId ? loadMarkers(nextVideoId) : Promise.resolve();
+      if (on) return loadMarkers();
+      unloadMarkers();
+      return Promise.resolve();
     },
     tick: expirePopup,
     view: () => ({
