@@ -1273,6 +1273,248 @@ describe('Practice Controller', () => {
     });
   });
 
+  describe('the Gap between Loop repeats with G', () => {
+    const press = (key: string, repeat = false) => controller.keyPress({ key, shift: false, repeat });
+
+    beforeEach(() => {
+      press('`');
+    });
+
+    /** Makes a Loop from 10s to 20s, sets a Gap of `gapSeconds` (G pressed that many times), and plays to just before its end. */
+    const playLoopWithGap = (gapSeconds: number) => {
+      makeLoop(10, 20);
+      for (let i = 0; i < gapSeconds; i++) press('g');
+      player.moment = 19.99;
+      controller.tick();
+    };
+    /** The Video plays on to the Loop's end. */
+    const reachLoopEnd = () => {
+      player.moment = 20.01;
+      controller.tick();
+    };
+
+    it('cycles through 1, 2 and 3 seconds and back to none, telling the musician', () => {
+      expect(press('g')).toEqual({ handled: true });
+      expect(controller.view().popup).toBe('Gap 1s');
+      press('g');
+      expect(controller.view().popup).toBe('Gap 2s');
+      press('g');
+      expect(controller.view().popup).toBe('Gap 3s');
+      press('g');
+      expect(controller.view().popup).toBe('Gap off');
+    });
+
+    it('shows the Gap setting on the badge, and nothing while there is none', () => {
+      expect(controller.view().badge).toMatchObject({ gap: null });
+
+      press('g');
+      press('g');
+
+      expect(controller.view().badge).toMatchObject({ gap: 'Gap 2s' });
+    });
+
+    it('is cycled once per press, not by holding the key down', () => {
+      press('g');
+      press('g', true);
+      press('g', true);
+
+      expect(controller.view().badge).toMatchObject({ gap: 'Gap 1s' });
+    });
+
+    it('leaves G to the site while the tool is off', () => {
+      press('`');
+
+      expect(press('g')).toEqual({ handled: false });
+    });
+
+    it('turns a Loop back at once with no Gap', () => {
+      playLoopWithGap(0);
+
+      reachLoopEnd();
+
+      expect(player.moment).toBe(10);
+      expect(player.isPaused).toBe(false);
+    });
+
+    it('pauses at the end of the Active Loop for the length of the Gap, then restarts it from its start', () => {
+      playLoopWithGap(2);
+
+      reachLoopEnd();
+      expect(player.isPaused).toBe(true);
+      expect(player.moment).toBe(20.01);
+
+      clock.advance(1999);
+      controller.tick();
+      expect(player.isPaused).toBe(true);
+      expect(player.moment).toBe(20.01);
+
+      clock.advance(1);
+      controller.tick();
+      expect(player.isPaused).toBe(false);
+      expect(player.moment).toBe(10);
+    });
+
+    it('waits out a Gap on every repeat', () => {
+      playLoopWithGap(1);
+      reachLoopEnd();
+      clock.advance(1000);
+      controller.tick();
+
+      player.moment = 20.01;
+      controller.tick();
+
+      expect(player.isPaused).toBe(true);
+      clock.advance(1000);
+      controller.tick();
+      expect(player.moment).toBe(10);
+      expect(player.isPaused).toBe(false);
+    });
+
+    it('shows on the badge that a Gap is running, counting down', () => {
+      playLoopWithGap(3);
+      reachLoopEnd();
+      expect(controller.view().badge).toMatchObject({ gap: 'Gap 3s: 3.0s left' });
+
+      clock.advance(1250);
+      controller.tick();
+
+      expect(controller.view().badge).toMatchObject({ gap: 'Gap 3s: 1.8s left' });
+
+      clock.advance(1750);
+      controller.tick();
+
+      expect(controller.view().badge).toMatchObject({ gap: 'Gap 3s' });
+    });
+
+    it('still shows a running Gap on the badge when the setting is changed meanwhile', () => {
+      playLoopWithGap(2);
+      reachLoopEnd();
+
+      press('g');
+      press('g');
+
+      expect(controller.view().badge).toMatchObject({ gap: 'Gap 2s: 2.0s left' });
+      clock.advance(2000);
+      controller.tick();
+      expect(player.moment).toBe(10);
+      expect(controller.view().badge).toMatchObject({ gap: null });
+    });
+
+    it('ends early when the Video is played from outside the tool, restarting the Loop at once', () => {
+      playLoopWithGap(2);
+      reachLoopEnd();
+
+      player.play();
+      controller.tick();
+
+      expect(player.isPaused).toBe(false);
+      expect(player.moment).toBe(10);
+      clock.advance(1);
+      controller.tick();
+      expect(player.isPaused).toBe(false);
+    });
+
+    it('is cancelled by Space, leaving the Video paused at the start of the Loop', () => {
+      playLoopWithGap(2);
+      reachLoopEnd();
+
+      expect(press(' ')).toEqual({ handled: true });
+
+      expect(player.isPaused).toBe(true);
+      expect(player.moment).toBe(10);
+      expect(controller.view().badge).toMatchObject({ gap: 'Gap 2s' });
+      clock.advance(5000);
+      controller.tick();
+      expect(player.isPaused).toBe(true);
+    });
+
+    it('lets the next Space play the Loop again from its start', () => {
+      playLoopWithGap(2);
+      reachLoopEnd();
+      press(' ');
+
+      press(' ');
+      controller.tick();
+
+      expect(player.isPaused).toBe(false);
+      expect(player.moment).toBe(10);
+    });
+
+    it('is cancelled when the Active Loop is switched off, leaving the Video paused', () => {
+      playLoopWithGap(2);
+      reachLoopEnd();
+
+      press('l');
+      controller.tick();
+      clock.advance(5000);
+      controller.tick();
+
+      expect(player.isPaused).toBe(true);
+      expect(player.moment).toBe(20.01);
+    });
+
+    it('is cancelled by moving elsewhere in the Video', () => {
+      playLoopWithGap(2);
+      reachLoopEnd();
+
+      press('r');
+      controller.tick();
+      clock.advance(5000);
+      controller.tick();
+
+      expect(player.isPaused).toBe(true);
+      expect(player.moment).toBe(10);
+    });
+
+    it('is cancelled by switching the tool off, which also clears the Gap setting', () => {
+      playLoopWithGap(2);
+      reachLoopEnd();
+
+      press('`');
+      clock.advance(5000);
+      controller.tick();
+      expect(player.isPaused).toBe(true);
+
+      press('`');
+      expect(controller.view().badge).toMatchObject({ gap: null });
+    });
+
+    it('does nothing when no Loop is active', () => {
+      press('g');
+      player.moment = 30;
+
+      controller.tick();
+
+      expect(player.isPaused).toBe(false);
+      expect(controller.view().badge).toMatchObject({ gap: 'Gap 1s' });
+    });
+
+    it('is kept when the Video changes, but a running Gap does not carry over', async () => {
+      playLoopWithGap(2);
+      reachLoopEnd();
+      const next = new FakePlayer();
+
+      await controller.videoChanged({ address: 'https://www.youtube.com/watch?v=aaaaaaaaaaa', player: next });
+      clock.advance(5000);
+      controller.tick();
+
+      expect(controller.view().badge).toMatchObject({ gap: 'Gap 2s' });
+      expect(player.isPaused).toBe(true);
+      expect(next.isPaused).toBe(false);
+    });
+
+    it('is not saved with the Video', async () => {
+      playLoopWithGap(2);
+      await settle();
+
+      const fresh = createPracticeController({ store, clock });
+      await fresh.videoChanged({ address: YOUTUBE_VIDEO, player });
+      fresh.keyPress({ key: '`', shift: false });
+
+      expect(fresh.view().badge).toMatchObject({ gap: null });
+    });
+  });
+
   describe('holding a key down', () => {
     it('does not flip Space or backtick back and forth, but still keeps them from the site', () => {
       controller.keyPress({ key: '`', shift: false });
@@ -1296,7 +1538,7 @@ describe('Practice Controller', () => {
       controller.keyPress({ key: '`', shift: false });
 
       expect(controller.view().popup).toBe('No Video found');
-      expect(controller.view().badge).toEqual({ moment: null, speed: null, loop: null });
+      expect(controller.view().badge).toEqual({ moment: null, speed: null, loop: null, gap: null });
     });
 
     it('lets the pop-up fade after a couple of seconds', () => {

@@ -17,7 +17,7 @@ export interface KeyResult {
 
 export interface ViewState {
   /** The badge on the Video; null while the tool is off. */
-  badge: { moment: string | null; speed: string | null; loop: string | null } | null;
+  badge: { moment: string | null; speed: string | null; loop: string | null; gap: string | null } | null;
   /** The current pop-up message, if any. */
   popup: string | null;
   /** The recognised Video, or null if the address isn't a Video. */
@@ -67,6 +67,8 @@ const LOOP_TRIMS: Record<string, { edge: LoopEdge; seconds: number }> = {
   '<': { edge: 'end', seconds: -LOOP_TRIM },
   '>': { edge: 'end', seconds: LOOP_TRIM },
 };
+/** The Gap lengths `G` cycles through, in seconds. */
+const GAP_SECONDS = [0, 1, 2, 3];
 const NORMAL_SPEED = 1;
 const SPEED_STEP_PERCENT = 5;
 const MIN_SPEED_PERCENT = 25;
@@ -108,6 +110,10 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
   let activeLoopId: string | null = null;
   /** Where `[` was pressed (Pre-roll applied) and the moment it was pressed at, until `]` finishes the Loop. */
   let pendingStart: { start: number; marked: number } | null = null;
+  /** The silent pause after each repeat of the Active Loop, in seconds (0 = none). Not saved. */
+  let gapSeconds = 0;
+  /** The Gap running now, until this Clock time, if any. The Video is paused for its length. */
+  let runningGap: { until: number; seconds: number } | null = null;
   let savedState: 'idle' | 'loading' | 'loaded' | 'failed' = 'idle';
   let savedLoading: Promise<void> = Promise.resolve();
   /** Changes whenever a load starts or is abandoned, so a late answer can tell it is out of date. */
@@ -137,6 +143,49 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
   function loopLabel(): string | null {
     const loop = activeLoop();
     return loop ? `${loop.name} ${describeLoop(loop)}` : null;
+  }
+
+  function gapLabel(): string | null {
+    // A running Gap shows even if the setting has since changed: it still ends the silence on its own.
+    if (!runningGap) return gapSeconds === 0 ? null : `Gap ${gapSeconds}s`;
+    const left = Math.max(0, runningGap.until - clock.now()) / 1000;
+    // Rounded up to a tenth, so it reads 0.0s only once the Gap is over.
+    return `Gap ${runningGap.seconds}s: ${(Math.ceil(left * 10 - 1e-9) / 10).toFixed(1)}s left`;
+  }
+
+  function cycleGap() {
+    gapSeconds = GAP_SECONDS.find((seconds) => seconds > gapSeconds) ?? 0;
+    showPopup(gapSeconds === 0 ? 'Gap off' : `Gap ${gapSeconds}s`);
+  }
+
+  /**
+   * Runs the Active Loop's repeat: at its end, pauses for the Gap (if any), then restarts it.
+   * The Gap is timed on the Clock, because the paused Player's own time doesn't move.
+   */
+  function repeatLoop(player: Player, loop: Loop) {
+    if (runningGap) {
+      // Moving elsewhere takes over: leave the Video where the musician put it. Playing on from
+      // outside the tool (a click on the Video) ends the silence early.
+      if (player.currentTime() < loop.end) runningGap = null;
+      else if (!player.paused() || clock.now() >= runningGap.until) restartAfterGap(player, loop);
+      return;
+    }
+    if (player.currentTime() < loop.end) return;
+    if (gapSeconds > 0) {
+      player.pause();
+      runningGap = { until: clock.now() + gapSeconds * 1000, seconds: gapSeconds };
+      return;
+    }
+    // A Video that has played to its very end stops there, so a Loop ending there must restart it.
+    const stoppedAtEnd = player.paused() && player.duration() > 0 && player.currentTime() >= player.duration();
+    player.jumpTo(loop.start);
+    if (stoppedAtEnd) player.play();
+  }
+
+  function restartAfterGap(player: Player, loop: Loop) {
+    runningGap = null;
+    player.jumpTo(loop.start);
+    player.play();
   }
 
   function resetSpeed(target: Player | null) {
@@ -177,6 +226,7 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
     loops = [];
     activeLoopId = null;
     pendingStart = null;
+    runningGap = null;
     savedState = 'idle';
     savedLoading = Promise.resolve();
     hasRecord = false;
@@ -345,6 +395,7 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
         if (on && !player) showPopup('No Video found');
         if (!on) {
           resetSpeed(player);
+          gapSeconds = 0;
           unloadSaved();
         } else {
           void loadSaved();
@@ -353,7 +404,12 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
       }
       if (on && player && key === ' ') {
         if (repeat) return { handled: true };
-        if (player.paused()) player.play();
+        const loop = activeLoop();
+        if (runningGap && loop) {
+          // Cancels the Gap, leaving the Video paused at the Loop's start, ready to play it again.
+          runningGap = null;
+          player.jumpTo(loop.start);
+        } else if (player.paused()) player.play();
         else player.pause();
         return { handled: true };
       }
@@ -375,6 +431,10 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
       }
       if (on && player && key === ']') {
         if (!repeat) withSaved(markLoopEnd);
+        return { handled: true };
+      }
+      if (on && player && key.toLowerCase() === 'g') {
+        if (!repeat) cycleGap();
         return { handled: true };
       }
       if (on && player && key.toLowerCase() === 'l') {
@@ -419,15 +479,12 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
     tick() {
       expirePopup();
       const loop = activeLoop();
-      if (!on || !player || !loop || player.currentTime() < loop.end) return;
-      // A Video that has played to its very end stops there, so a Loop ending there must restart it.
-      const stoppedAtEnd = player.paused() && player.duration() > 0 && player.currentTime() >= player.duration();
-      player.jumpTo(loop.start);
-      if (stoppedAtEnd) player.play();
+      if (!on || !player || !loop) runningGap = null;
+      else repeatLoop(player, loop);
     },
     view: () => ({
       badge: on
-        ? { moment: badgeMoment(), speed: player ? speedLabel(player.speed()) : null, loop: loopLabel() }
+        ? { moment: badgeMoment(), speed: player ? speedLabel(player.speed()) : null, loop: loopLabel(), gap: gapLabel() }
         : null,
       popup: popup?.message ?? null,
       videoId,
