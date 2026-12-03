@@ -1,52 +1,50 @@
-import type { ActiveVideo } from './active-video';
-import { createVideoPlayer } from './video-player';
+import type { WatchVideo } from './active-video';
 import { visibleArea } from './visible-area';
-
-const POLL_MS = 500;
+import { watchPage } from './watch-video';
 
 /**
- * Finds the `<video>` playing on Instagram and reports "the Video changed" when the address or the
- * element changes. Instagram navigates without reloading, keeps several `<video>` elements on the
- * page while scrolling Reels, and may reuse an element for the next Reel or replace it, so the
- * address (which carries each Reel's own code) is what tells Videos apart, and a new element for
- * the same address is reported too. Kept separate from the controller so a change to Instagram's
- * page only touches this file.
+ * Finds the `<video>` playing on Instagram. Instagram navigates without reloading, keeps several
+ * `<video>` elements on the page while scrolling Reels, and may reuse an element for the next Reel
+ * or replace it. The address (which carries each Reel's own code) is what tells Videos apart, and
+ * a new element for the same address is reported too. Kept separate from the controller so a
+ * change to Instagram's page only touches this file.
  */
-export function watchInstagramVideo(onChange: (video: ActiveVideo | null) => void): () => void {
-  let lastAddress: string | null = null;
-  let lastElement: HTMLVideoElement | null = null;
+export const watchInstagramVideo: WatchVideo = (onChange) => {
+  let titleBeforeNavigation: string | null = null;
+  let titleSeen: string | null = null;
 
-  function check() {
-    const address = location.href;
-    const element = findVideoElement();
-    if (address === lastAddress && element === lastElement) return;
-    lastAddress = address;
-    lastElement = element;
-    onChange(element ? { address, element, player: createVideoPlayer(element), title: readTitle } : null);
+  // The tab title may not catch up with the address as the next Reel scrolls in. A title that is
+  // exactly what the previous Reel had is not the new Reel's, so it is left unread.
+  function readTitle(): string | undefined {
+    const title = pageTitle();
+    if (!title || title === 'Instagram' || title === titleBeforeNavigation) return undefined;
+    return title;
   }
 
-  check();
-  // Instagram changes the address with pushState, which sends no event a content script can hear.
-  const timer = setInterval(check, POLL_MS);
-  window.addEventListener('popstate', check);
+  let lastAddress = location.href;
+  return watchPage(
+    {
+      findElement: () => {
+        if (location.href !== lastAddress) {
+          lastAddress = location.href;
+          titleBeforeNavigation = titleSeen;
+        }
+        titleSeen = pageTitle();
+        return findElement();
+      },
+      readTitle,
+    },
+    onChange,
+  );
+};
 
-  return () => {
-    clearInterval(timer);
-    window.removeEventListener('popstate', check);
-  };
+/** The tab title without Instagram's unread-count prefix, e.g. "(3) Instagram". */
+function pageTitle(): string {
+  return document.title.replace(/^\(\d+\+?\)\s*/, '').trim();
 }
 
-/**
- * The tab title, e.g. `Some Player on Instagram: "caption"`. Best effort: on pages that only say
- * "Instagram" there is nothing to read, and the Library falls back to the address.
- */
-function readTitle(): string | undefined {
-  const title = document.title.replace(/^\(\d+\+?\)\s*/, '').trim();
-  return title && title !== 'Instagram' ? title : undefined;
-}
-
-/** The playing `<video>` that is on screen; failing that, the one most on screen. */
-function findVideoElement(): HTMLVideoElement | null {
+/** The most on-screen `<video>`; if two are equally so, the one that is playing. */
+function findElement(): HTMLVideoElement | null {
   let best: HTMLVideoElement | null = null;
   let bestPlaying = false;
   let bestArea = 0;
@@ -54,7 +52,7 @@ function findVideoElement(): HTMLVideoElement | null {
     const area = visibleArea(video);
     if (area <= 0) continue;
     const playing = !video.paused && !video.ended;
-    if (!best || (playing && !bestPlaying) || (playing === bestPlaying && area > bestArea)) {
+    if (area > bestArea || (area === bestArea && playing && !bestPlaying)) {
       best = video;
       bestPlaying = playing;
       bestArea = area;

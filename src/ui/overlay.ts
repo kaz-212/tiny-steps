@@ -89,7 +89,7 @@ export function createOverlay(
   onExport: () => void,
   /** Called when a Library entry is clicked to open it in this tab, which reloads the page. */
   onOpenEntry: () => void,
-  layout: OverlayLayout = YOUTUBE_LAYOUT,
+  layout: OverlayLayout,
 ): Overlay {
   const host = document.createElement('tiny-steps-overlay');
   const shadow = host.attachShadow({ mode: 'open' });

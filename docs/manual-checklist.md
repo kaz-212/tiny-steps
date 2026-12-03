@@ -150,12 +150,14 @@ Instagram layout in `src/ui/overlay.ts` (where the badge and panel sit).
 - [ ] Markers and Loops show in the panel and update as you add them; rename, jump, activate and delete work. Typing a name doesn't trigger Instagram's keys.
 - [ ] The Library lists the Reel with "Instagram", its Marker and Loop counts and "just now". Add a Marker to a second Reel: both are listed, most recent first, and the one you are on is highlighted.
 - [ ] Click the other Reel's entry: the page loads it with the badge showing and the panel still open (no `` ` `` or `p` needed). Reload: the tool is off.
+- [ ] Open a YouTube entry from the Library on Instagram (or the reverse): the page loads that Video with the tool off and the panel closed. Only a Library entry on the same site keeps the tool on, because the note that carries it across the load is kept per site.
 - [ ] Click "Export": the file downloads and includes the Reels (`instagram:<code>` IDs and addresses).
 - [ ] Extension storage: the Reel's record has an `instagram:<code>` ID, the address it was last opened at, a title (or none) and its Markers and Loops.
 
 ### Scrolling to the next Reel
 - [ ] On the Reels tab, switch the tool on, then scroll down through several Reels without pressing `` ` ``. The tool stays on, the badge follows the Reel on screen, and `Space` pauses that Reel, not the one scrolled past.
 - [ ] Add a Marker on a Reel, scroll on, then scroll back: the first Reel's Marker is still there (`1` jumps to it); the Reel in between says "No Marker 1".
+- [ ] Set Speed below 100% and scroll just far enough that the same Reel stays on screen: Speed stays put. (If Instagram swaps the Reel's element, the tool puts the Speed back.)
 - [ ] While scrolling, the badge never sticks to a Reel that has scrolled away, and the Markers of one Reel are never applied to another.
 - [ ] Open a Reel from your Saved grid, close the pop-up, open another: the badge follows each one.
 - [ ] Pause a Reel with `Space`, then use `a` / `z`: it nudges that Reel (the paused one is still found).

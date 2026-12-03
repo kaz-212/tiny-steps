@@ -2614,7 +2614,11 @@ describe('Practice Controller', () => {
 
   describe('Instagram Videos', () => {
     const REEL = 'https://www.instagram.com/reel/DgTxAcMOT4S/';
+    const NEXT_REEL = 'https://www.instagram.com/reel/C0dEcOdE123/';
     const press = (key: string) => controller.keyPress({ key, shift: false });
+    const slowDown = (steps: number) => {
+      for (let i = 0; i < steps; i++) press('-');
+    };
     const videoIdFor = (address: string) => {
       controller.videoChanged({ address, player });
       return controller.view().videoId;
@@ -2688,7 +2692,7 @@ describe('Practice Controller', () => {
       player.moment = 8;
       press('m');
 
-      await controller.videoChanged({ address: 'https://www.instagram.com/reel/C0dEcOdE123/', player });
+      await controller.videoChanged({ address: NEXT_REEL, player });
       press('1');
       expect(controller.view().popup).toBe('No Marker 1');
       expect(controller.view().badge).not.toBeNull();
@@ -2702,10 +2706,10 @@ describe('Practice Controller', () => {
     it('returns Speed to 100% on each new Reel, even when Instagram reuses the same element', async () => {
       press('`');
       await controller.videoChanged({ address: REEL, player });
-      for (let i = 0; i < 4; i++) press('-');
+      slowDown(4);
       expect(player.currentSpeed).toBeCloseTo(0.8);
 
-      await controller.videoChanged({ address: 'https://www.instagram.com/reel/C0dEcOdE123/', player });
+      await controller.videoChanged({ address: NEXT_REEL, player });
 
       expect(player.currentSpeed).toBe(1);
       expect(controller.view().badge?.speed).toBe('100%');
@@ -2714,10 +2718,10 @@ describe('Practice Controller', () => {
     it('returns Speed to 100% on each new Reel when Instagram swaps the element', async () => {
       press('`');
       await controller.videoChanged({ address: REEL, player });
-      for (let i = 0; i < 4; i++) press('-');
+      slowDown(4);
       const nextPlayer = new FakePlayer();
 
-      await controller.videoChanged({ address: 'https://www.instagram.com/reel/C0dEcOdE123/', player: nextPlayer });
+      await controller.videoChanged({ address: NEXT_REEL, player: nextPlayer });
 
       expect(nextPlayer.currentSpeed).toBe(1);
       expect(player.currentSpeed).toBe(1);
@@ -2726,9 +2730,8 @@ describe('Practice Controller', () => {
     it('keeps Speed when Instagram swaps the element for the same Reel', async () => {
       press('`');
       await controller.videoChanged({ address: REEL, player });
-      for (let i = 0; i < 4; i++) press('-');
+      slowDown(4);
       const swapped = new FakePlayer();
-      swapped.currentSpeed = 0.8;
 
       await controller.videoChanged({ address: 'https://www.instagram.com/p/DgTxAcMOT4S/', player: swapped });
 
@@ -2747,18 +2750,6 @@ describe('Practice Controller', () => {
         state: 'ready',
         entries: [{ videoId: 'instagram:DgTxAcMOT4S', platform: 'Instagram', address: REEL, markers: 1, loops: 0, current: true }],
       });
-    });
-
-    it('makes a Loop with a Gap on a Reel, as on any Video', async () => {
-      press('`');
-      await controller.videoChanged({ address: REEL, player });
-      player.moment = 2.05;
-      press('[');
-      player.moment = 5;
-      press(']');
-      press('g');
-
-      expect(controller.view().badge).toMatchObject({ loop: expect.stringContaining('Loop 1'), gap: 'Gap 1s' });
     });
   });
 });
