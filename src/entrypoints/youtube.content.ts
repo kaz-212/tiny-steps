@@ -1,0 +1,42 @@
+import { createChromeStore } from '../adapters/chrome-store';
+import { listenForKeys } from '../adapters/key-listener';
+import { watchYouTubeVideo, type ActiveVideo } from '../adapters/youtube-finder';
+import { createPracticeController } from '../controller/practice-controller';
+import { createOverlay } from '../ui/overlay';
+
+const TICK_MS = 100;
+
+export default defineContentScript({
+  matches: ['*://*.youtube.com/*'],
+  runAt: 'document_start',
+  main() {
+    const controller = createPracticeController({ store: createChromeStore(), clock: { now: () => Date.now() } });
+    let active: ActiveVideo | null = null;
+    let overlay: ReturnType<typeof createOverlay> | null = null;
+
+    function render() {
+      overlay?.render(controller.view(), active?.element ?? null);
+    }
+
+    // The key listener goes in first, at document_start, so it sees keys before YouTube does.
+    listenForKeys((press) => controller.keyPress(press), render);
+
+    watchYouTubeVideo((video) => {
+      active = video;
+      controller.videoChanged(video);
+      render();
+    });
+
+    // `document.documentElement` exists at document_start, but wait for the body so the overlay
+    // isn't wiped when the page finishes building.
+    const start = () => {
+      overlay = createOverlay();
+      setInterval(() => {
+        controller.tick();
+        render();
+      }, TICK_MS);
+    };
+    if (document.body) start();
+    else document.addEventListener('DOMContentLoaded', start, { once: true });
+  },
+});
