@@ -1,4 +1,4 @@
-import { isFromOverlay, isTypingTarget } from './event-source';
+import { isFromOverlay, isTypingTarget, OVERLAY_TAG } from './event-source';
 
 const FULLSCREEN_ATTRIBUTE = 'data-tiny-steps-fs';
 const PANEL_ATTRIBUTE = 'data-tiny-steps-fs-panel';
@@ -13,8 +13,8 @@ const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home
  */
 const pageStyle = (panelRoom: number) => `
   [${FULLSCREEN_ATTRIBUTE}] { background: #000 !important; }
-  [${FULLSCREEN_ATTRIBUTE}] > :not(video):not(tiny-steps-overlay),
-  [${FULLSCREEN_ATTRIBUTE}] > :not(video):not(tiny-steps-overlay) * { visibility: hidden !important; }
+  [${FULLSCREEN_ATTRIBUTE}] > :not(video):not(${OVERLAY_TAG}),
+  [${FULLSCREEN_ATTRIBUTE}] > :not(video):not(${OVERLAY_TAG}) * { visibility: hidden !important; }
   [${FULLSCREEN_ATTRIBUTE}] > video { position: absolute !important; left: 0 !important; top: 0 !important;
     width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important;
     margin: 0 !important; padding: 0 !important; transform: none !important; object-fit: contain !important;
@@ -39,6 +39,10 @@ export interface Fullscreen {
   sync(state: FullscreenState): void;
 }
 
+function exitFullscreen() {
+  void document.exitFullscreen().catch(() => {});
+}
+
 /**
  * Puts the Video's parent element in browser full-screen, hides everything in it but the Video and
  * the tool's own UI, and keeps the page from scrolling meanwhile (so Instagram can't move to the next
@@ -48,7 +52,9 @@ export interface Fullscreen {
 export function createFullscreen(panelRoom: number, onEnded: () => void): Fullscreen {
   /** The element the tool holds full-screen (or is waiting on the browser to put there), while it is wanted. */
   let target: HTMLElement | null = null;
-  /** An element full-screen was requested for and then dropped before the browser answered; leave it as soon as it does. */
+  /** The element full-screen was requested for and the browser hasn't answered yet, if any. */
+  let requesting: HTMLElement | null = null;
+  /** An element that was being requested when the tool dropped it; leave it as soon as the browser answers. */
   let abandoned: HTMLElement | null = null;
   let style: HTMLStyleElement | null = null;
 
@@ -61,9 +67,9 @@ export function createFullscreen(panelRoom: number, onEnded: () => void): Fullsc
     dropped.removeAttribute(PANEL_ATTRIBUTE);
     style?.remove();
     style = null;
-    if (document.fullscreenElement === dropped) void document.exitFullscreen().catch(() => {});
+    if (document.fullscreenElement === dropped) exitFullscreen();
     // Not full-screen yet: the browser is still answering our request, so leave as soon as it does.
-    else abandoned = dropped;
+    else if (requesting === dropped) abandoned = dropped;
     return dropped;
   }
 
@@ -76,27 +82,37 @@ export function createFullscreen(panelRoom: number, onEnded: () => void): Fullsc
     const parent = video?.parentElement;
     if (!parent) return onEnded();
     target = parent;
+    requesting = parent;
     abandoned = null;
     style = document.createElement('style');
     style.textContent = pageStyle(panelRoom);
     document.documentElement.append(style);
     parent.setAttribute(FULLSCREEN_ATTRIBUTE, '');
+    const answered = () => {
+      if (requesting === parent) requesting = null;
+    };
     try {
-      parent.requestFullscreen().catch(() => {
+      parent.requestFullscreen().then(answered, () => {
+        answered();
+        if (abandoned === parent) abandoned = null;
         if (target === parent) ended();
       });
     } catch {
+      answered();
       ended();
     }
   }
 
   document.addEventListener('fullscreenchange', () => {
     const current = document.fullscreenElement;
+    if (current === requesting) requesting = null;
     // Gone, or something else on top (the site's own full-screen replacing ours): either way ours is over.
-    if (target && current !== target) ended();
-    else if (abandoned && current === abandoned) {
+    // While the browser hasn't answered yet, a change belongs to someone else's full-screen and says nothing about ours.
+    if (target) {
+      if (target !== requesting && current !== target) ended();
+    } else if (abandoned && current === abandoned) {
       abandoned = null;
-      void document.exitFullscreen().catch(() => {});
+      exitFullscreen();
     }
   });
 

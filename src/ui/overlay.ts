@@ -1,3 +1,4 @@
+import { OVERLAY_TAG } from '../adapters/event-source';
 import { pluralize } from '../controller/format';
 import { PANEL_MARGIN, panelPosition, type PanelPositionStore, type Point } from './panel-position';
 import { createPracticeBar } from './practice-bar';
@@ -141,7 +142,7 @@ export function createOverlay(
   /** Where the musician's chosen panel position is kept. */
   positions: PanelPositionStore,
 ): Overlay {
-  const host = document.createElement('tiny-steps-overlay');
+  const host = document.createElement(OVERLAY_TAG);
   const shadow = host.attachShadow({ mode: 'open' });
   shadow.innerHTML = `
     <style>${STYLE}</style>
