@@ -449,6 +449,20 @@ describe('Practice Controller', () => {
       expect(recordFor('youtube:abcdefghijk')?.title).toBeNull();
     });
 
+    it('keeps the saved title when only refreshing when the Video was opened', async () => {
+      press('`');
+      await controller.videoChanged({ address: YOUTUBE_VIDEO, player, title: () => 'Blackbird lesson' });
+      press('m');
+      clock.ms = 90_000;
+
+      const reloaded = createPracticeController({ store, clock });
+      // The page title can still be the previous Video's just after navigating.
+      await reloaded.videoChanged({ address: YOUTUBE_VIDEO, player, title: () => 'Previous Video' });
+      reloaded.keyPress({ key: '`', shift: false });
+
+      expect(recordFor('youtube:dQw4w9WgXcQ')).toMatchObject({ title: 'Blackbird lesson', lastOpened: 90_000 });
+    });
+
     it('brings the Markers back after a page reload', async () => {
       press('`');
       player.moment = 30;

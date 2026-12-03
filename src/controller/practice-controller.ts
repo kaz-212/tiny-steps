@@ -76,7 +76,7 @@ function nextMarkerName(markers: Marker[]): string {
 }
 
 /** Round off float noise (4.3 + 0.1) so moments stay tidy. */
-function tidy(moment: number): number {
+function roundMoment(moment: number): number {
   return Math.round(moment * 1000) / 1000;
 }
 
@@ -91,6 +91,8 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
   let markersState: 'loading' | 'loaded' | 'failed' = 'loading';
   /** True once the Store holds a record for the current Video. */
   let hasRecord = false;
+  /** The title already saved for the current Video, kept when only refreshing when it was opened. */
+  let savedTitle: string | null = null;
   let popup: { message: string; until: number } | null = null;
 
   function showPopup(message: string) {
@@ -116,14 +118,19 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
     showPopup(`Speed ${clamped}%`);
   }
 
-  function saveRecord() {
+  /**
+   * `freshTitle` re-reads the title from the page. Skip it when the page may not have caught up
+   * with the address yet (just after navigating), keeping the title already saved.
+   */
+  function saveRecord({ freshTitle }: { freshTitle: boolean }) {
     if (!videoId) return;
     hasRecord = true;
+    if (freshTitle) savedTitle = readTitle?.() ?? savedTitle;
     store
       .save({
         videoId,
         address,
-        title: readTitle?.() ?? null,
+        title: savedTitle,
         lastOpened: clock.now(),
         markers,
       })
@@ -143,7 +150,8 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
     markers = record?.markers ?? [];
     markersState = 'loaded';
     hasRecord = record !== undefined;
-    if (on && hasRecord) saveRecord();
+    savedTitle = record?.title ?? null;
+    if (on && hasRecord) saveRecord({ freshTitle: false });
   }
 
   /** Markers need the saved ones loaded first; otherwise adding one could overwrite them. */
@@ -155,9 +163,9 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
 
   function addMarker(player: Player) {
     if (!markersReady()) return;
-    const marker = { id: crypto.randomUUID(), name: nextMarkerName(markers), moment: tidy(player.currentTime()) };
+    const marker = { id: crypto.randomUUID(), name: nextMarkerName(markers), moment: roundMoment(player.currentTime()) };
     markers = [...markers, marker];
-    saveRecord();
+    saveRecord({ freshTitle: true });
     showPopup(`${marker.name} added at ${formatMoment(marker.moment)}`);
   }
 
@@ -178,7 +186,7 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
     const target = Math.max(0, player.currentTime() + seconds);
     // A length of 0 means the Video's length isn't known yet, so there is no end to stop at.
     const bounded = length > 0 ? Math.min(length, target) : target;
-    player.jumpTo(tidy(bounded));
+    player.jumpTo(roundMoment(bounded));
   }
 
   return {
@@ -188,7 +196,7 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
         on = !on;
         if (on && !player) showPopup('No Video found');
         if (!on) resetSpeed(player);
-        if (on && markersState === 'loaded' && hasRecord) saveRecord();
+        if (on && markersState === 'loaded' && hasRecord) saveRecord({ freshTitle: false });
         return { handled: true };
       }
       if (on && player && key === ' ') {
@@ -234,6 +242,7 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
       markers = [];
       markersState = 'loading';
       hasRecord = false;
+      savedTitle = null;
       return nextVideoId ? loadMarkers(nextVideoId) : Promise.resolve();
     },
     tick: expirePopup,
