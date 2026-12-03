@@ -39,9 +39,23 @@ export function watchYouTubeVideo(onChange: (video: ActiveVideo | null) => void)
   };
 }
 
+/** The Shorts feed keeps several `<video>` elements, so pick the one most on screen. */
 function findVideoElement(): HTMLVideoElement | null {
-  return (
-    document.querySelector<HTMLVideoElement>('video.html5-main-video') ??
-    document.querySelector<HTMLVideoElement>('video')
-  );
+  let best: HTMLVideoElement | null = null;
+  let bestArea = 0;
+  for (const video of document.querySelectorAll('video')) {
+    const area = visibleArea(video);
+    if (area > bestArea) {
+      best = video;
+      bestArea = area;
+    }
+  }
+  return best ?? document.querySelector('video.html5-main-video');
+}
+
+function visibleArea(element: Element): number {
+  const rect = element.getBoundingClientRect();
+  const width = Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0);
+  const height = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0);
+  return width > 0 && height > 0 ? width * height : 0;
 }

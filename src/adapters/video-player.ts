@@ -17,7 +17,7 @@ export function createVideoPlayer(video: HTMLVideoElement): Player {
       void video.play().catch(() => {});
     },
     pause: () => video.pause(),
-    seek(moment) {
+    jumpTo(moment) {
       video.currentTime = moment;
     },
   };

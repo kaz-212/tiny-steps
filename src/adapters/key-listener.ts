@@ -12,7 +12,7 @@ export function listenForKeys(
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
     if (isTypingTarget(event)) return;
 
-    const { handled } = handle({ key: event.key, shift: event.shiftKey });
+    const { handled } = handle({ key: keyOf(event), shift: event.shiftKey, repeat: event.repeat });
     if (!handled) return;
 
     event.preventDefault();
@@ -29,4 +29,9 @@ function isTypingTarget(event: KeyboardEvent): boolean {
   const target = event.composedPath()[0];
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || target.matches('input, textarea, select');
+}
+
+/** Backtick is a dead key on some layouts (event.key === 'Dead'), so go by the physical key. */
+function keyOf(event: KeyboardEvent): string {
+  return event.code === 'Backquote' && !event.shiftKey ? '`' : event.key;
 }

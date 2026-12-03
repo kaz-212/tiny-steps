@@ -11,7 +11,7 @@ export interface Player {
   play(): void;
   pause(): void;
   /** Jump to a moment, in seconds. */
-  seek(moment: number): void;
+  jumpTo(moment: number): void;
 }
 
 /** Everything saved for one Video. Filled in by later tickets (Markers, Loops, Library). */

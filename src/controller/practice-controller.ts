@@ -6,6 +6,8 @@ export interface KeyPress {
   /** `KeyboardEvent.key`, e.g. `` ` ``, ` ` (Space), `m`. */
   key: string;
   shift: boolean;
+  /** True for the auto-repeats sent while a key is held down. */
+  repeat?: boolean;
 }
 
 export interface KeyResult {
@@ -56,13 +58,15 @@ export function createPracticeController({ clock }: PracticeControllerDeps): Pra
   }
 
   return {
-    keyPress({ key }) {
+    keyPress({ key, repeat }) {
       if (key === '`') {
+        if (repeat) return { handled: true };
         on = !on;
         if (on && !player) showPopup('No Video found');
         return { handled: true };
       }
       if (on && player && key === ' ') {
+        if (repeat) return { handled: true };
         if (player.paused()) player.play();
         else player.pause();
         return { handled: true };
@@ -71,7 +75,7 @@ export function createPracticeController({ clock }: PracticeControllerDeps): Pra
     },
     videoChanged(video) {
       videoId = video ? recognizeVideo(video.address) : null;
-      player = videoId ? video!.player : null;
+      player = video && videoId ? video.player : null;
     },
     tick: expirePopup,
     view: () => ({

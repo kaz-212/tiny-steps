@@ -4,7 +4,7 @@ export class FakePlayer implements Player {
   moment = 0;
   length: number;
   isPaused = false;
-  rate = 1;
+  currentSpeed = 1;
 
   constructor(length = 60) {
     this.length = length;
@@ -20,10 +20,10 @@ export class FakePlayer implements Player {
     return this.isPaused;
   }
   speed() {
-    return this.rate;
+    return this.currentSpeed;
   }
   setSpeed(speed: number) {
-    this.rate = speed;
+    this.currentSpeed = speed;
   }
   play() {
     this.isPaused = false;
@@ -31,7 +31,7 @@ export class FakePlayer implements Player {
   pause() {
     this.isPaused = true;
   }
-  seek(moment: number) {
+  jumpTo(moment: number) {
     this.moment = moment;
   }
 }

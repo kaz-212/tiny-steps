@@ -83,6 +83,20 @@ describe('Practice Controller', () => {
     });
   });
 
+  describe('holding a key down', () => {
+    it('does not flip Space or backtick back and forth, but still keeps them from the site', () => {
+      controller.keyPress({ key: '`', shift: false });
+
+      expect(controller.keyPress({ key: ' ', shift: false })).toEqual({ handled: true });
+      expect(controller.keyPress({ key: ' ', shift: false, repeat: true })).toEqual({ handled: true });
+      expect(controller.keyPress({ key: ' ', shift: false, repeat: true })).toEqual({ handled: true });
+      expect(player.isPaused).toBe(true);
+
+      expect(controller.keyPress({ key: '`', shift: false, repeat: true })).toEqual({ handled: true });
+      expect(controller.view().badge).not.toBeNull();
+    });
+  });
+
   describe('switching on with no Video to control', () => {
     beforeEach(() => {
       controller.videoChanged(null);
