@@ -60,7 +60,8 @@ const MARKER_JUMP_KEYS = /^[1-9]$/;
 const PRE_ROLL = 0.2;
 const LOOP_TRIM = 0.1;
 /** Which edge of the Active Loop a trim key moves, and by how much. */
-const LOOP_TRIMS: Record<string, { edge: 'start' | 'end'; seconds: number }> = {
+type LoopEdge = 'start' | 'end';
+const LOOP_TRIMS: Record<string, { edge: LoopEdge; seconds: number }> = {
   ',': { edge: 'start', seconds: -LOOP_TRIM },
   '.': { edge: 'start', seconds: LOOP_TRIM },
   '<': { edge: 'end', seconds: -LOOP_TRIM },
@@ -305,7 +306,7 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
     showPopup(`Back to the start of ${loop.name} at ${formatMoment(loop.start)}`);
   }
 
-  function trimLoop(player: Player, { edge, seconds }: { edge: 'start' | 'end'; seconds: number }) {
+  function trimLoop(player: Player, { edge, seconds }: { edge: LoopEdge; seconds: number }) {
     const loop = activeLoop();
     if (!loop) {
       showPopup('No Active Loop');
@@ -418,7 +419,11 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
     tick() {
       expirePopup();
       const loop = activeLoop();
-      if (on && player && loop && player.currentTime() >= loop.end) player.jumpTo(loop.start);
+      if (!on || !player || !loop || player.currentTime() < loop.end) return;
+      // A Video that has played to its very end stops there, so a Loop ending there must restart it.
+      const stoppedAtEnd = player.paused() && player.duration() > 0 && player.currentTime() >= player.duration();
+      player.jumpTo(loop.start);
+      if (stoppedAtEnd) player.play();
     },
     view: () => ({
       badge: on

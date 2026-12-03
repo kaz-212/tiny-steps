@@ -21,6 +21,14 @@ describe('Practice Controller', () => {
     await controller.videoChanged({ address: YOUTUBE_VIDEO, player });
   });
 
+  /** Marks a Loop from `from` to `to`: `[` at 0.2s after `from` (so Pre-roll lands the start on it), `]` at `to`. */
+  const makeLoop = (from: number, to: number) => {
+    player.moment = from + 0.2;
+    controller.keyPress({ key: '[', shift: false });
+    player.moment = to;
+    controller.keyPress({ key: ']', shift: false });
+  };
+
   describe('while the tool is off', () => {
     it('is off by default, with nothing on screen', () => {
       expect(controller.view().badge).toBeNull();
@@ -795,6 +803,35 @@ describe('Practice Controller', () => {
       expect(player.moment).toBe(4.1);
     });
 
+    it('keeps repeating a Loop that ends at the very end of the Video, where playback has stopped', () => {
+      player.length = 10;
+      player.moment = 7.8;
+      press('[');
+      player.moment = 10;
+      press(']');
+      player.moment = 10;
+      player.isPaused = true;
+
+      controller.tick();
+
+      expect(player.moment).toBe(7.6);
+      expect(player.isPaused).toBe(false);
+    });
+
+    it('leaves a Video the musician paused inside the Loop paused', () => {
+      player.moment = 4.2;
+      press('[');
+      player.moment = 6;
+      press(']');
+      player.moment = 5;
+      player.isPaused = true;
+
+      controller.tick();
+
+      expect(player.moment).toBe(5);
+      expect(player.isPaused).toBe(true);
+    });
+
     it('never moves the start before 0:00', () => {
       player.moment = 0.15;
       press('[');
@@ -844,12 +881,6 @@ describe('Practice Controller', () => {
 
   describe('trimming the Active Loop with , . < >', () => {
     const press = (key: string, repeat = false) => controller.keyPress({ key, shift: key === '<' || key === '>', repeat });
-    const makeLoop = (from: number, to: number) => {
-      player.moment = from + 0.2;
-      press('[');
-      player.moment = to;
-      press(']');
-    };
 
     beforeEach(async () => {
       press('`');
@@ -929,12 +960,6 @@ describe('Practice Controller', () => {
 
   describe('switching Loops on and off with L, and restarting with R', () => {
     const press = (key: string, repeat = false) => controller.keyPress({ key, shift: false, repeat });
-    const makeLoop = (from: number, to: number) => {
-      player.moment = from + 0.2;
-      press('[');
-      player.moment = to;
-      press(']');
-    };
 
     beforeEach(async () => {
       press('`');
@@ -1028,12 +1053,6 @@ describe('Practice Controller', () => {
 
   describe('moving past the end of the Active Loop', () => {
     const press = (key: string, shift = false) => controller.keyPress({ key, shift });
-    const makeLoop = (from: number, to: number) => {
-      player.moment = from + 0.2;
-      press('[');
-      player.moment = to;
-      press(']');
-    };
     const addMarkerAt = (moment: number) => {
       player.moment = moment;
       press('m');
@@ -1102,12 +1121,6 @@ describe('Practice Controller', () => {
     const switchOn = async () => {
       press('`');
       await settle();
-    };
-    const makeLoop = (from: number, to: number) => {
-      player.moment = from + 0.2;
-      press('[');
-      player.moment = to;
-      press(']');
     };
 
     /** A fresh controller with the tool off, as after a page reload, sharing the same Store. */
