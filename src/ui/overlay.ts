@@ -55,10 +55,11 @@ const STYLE = `
   .panel button:hover { background: #555; }
   .panel button.delete { padding: 3px 6px; opacity: 0.7; }
   .panel .row.active button.activate { color: #f59e0b; }
-  .panel .entry { display: block; margin-bottom: 4px; padding: 4px 6px; border-radius: 6px; color: inherit;
-                  text-decoration: none; background: rgba(255, 255, 255, 0.06); }
-  .panel .entry:hover { background: rgba(255, 255, 255, 0.16); }
-  .panel .entry.current { background: rgba(245, 158, 11, 0.28); }
+  .panel .library-row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; padding-right: 6px; border-radius: 6px;
+                        background: rgba(255, 255, 255, 0.06); }
+  .panel .library-row:hover { background: rgba(255, 255, 255, 0.16); }
+  .panel .library-row.current { background: rgba(245, 158, 11, 0.28); }
+  .panel .entry { display: block; flex: 1; min-width: 0; padding: 4px 6px; color: inherit; text-decoration: none; }
   .panel .entry .title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .panel .entry .details { display: block; font-size: 12px; color: #bbb; }
   .panel .export { margin-top: 6px; }
@@ -329,7 +330,7 @@ export function createOverlay(
 
   function libraryRow(entry: LibraryEntry): HTMLElement {
     const link = document.createElement('a');
-    link.className = entry.current ? 'entry current' : 'entry';
+    link.className = 'entry';
     link.href = entry.address;
     link.title = 'Open this Video';
     link.addEventListener('click', (event) => {
@@ -343,7 +344,13 @@ export function createOverlay(
     details.className = 'details';
     details.textContent = `${entry.platform} · ${pluralize(entry.markers, 'Marker')}, ${pluralize(entry.loops, 'Loop')} · ${entry.lastOpened}`;
     link.append(title, details);
-    return link;
+
+    // A button can't go inside the link (it would open the Video), so the two sit side by side in a row.
+    const row = document.createElement('div');
+    row.className = entry.current ? 'library-row current' : 'library-row';
+    const remove = button('×', 'delete', 'Remove this Video from the Library', () => onCommand({ type: 'removeVideo', videoId: entry.videoId }));
+    row.append(link, remove);
+    return row;
   }
 
   /** Where the musician dragged the panel to; null until they do (and after a reset). */

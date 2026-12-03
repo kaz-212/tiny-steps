@@ -2358,6 +2358,199 @@ describe('Practice Controller', () => {
       });
     });
 
+    describe('removing a Video', () => {
+      const removeVideo = (videoId: string) => controller.panelCommand({ type: 'removeVideo', videoId });
+
+      it('drops another Video from the Library, and its record from the Store', async () => {
+        keep(savedRecord({ videoId: OTHER_ID }));
+        press('p');
+        await settle();
+        expect(entries()).toHaveLength(1);
+
+        removeVideo(OTHER_ID);
+        await settle();
+
+        expect(entries()).toEqual([]);
+        expect(store.records.has(OTHER_ID)).toBe(false);
+      });
+
+      it('leaves the other Videos, and the Markers of the Video on the page, alone', async () => {
+        keep(savedRecord({ videoId: OTHER_ID }), savedRecord({ videoId: 'youtube:zzzzzzzzzzz' }));
+        player.moment = 10;
+        press('m');
+        press('p');
+        await settle();
+
+        removeVideo(OTHER_ID);
+        await settle();
+
+        expect(entries().map((entry) => entry.videoId).sort()).toEqual([VIDEO_ID, 'youtube:zzzzzzzzzzz'].sort());
+        expect(controller.view().panel!.markers).toHaveLength(1);
+        expect(store.records.get(VIDEO_ID)?.markers).toHaveLength(1);
+      });
+
+      it('drops the Video on the page, with every Marker and Loop, from the Library, the panel and the Practice Bar', async () => {
+        player.moment = 10;
+        press('m');
+        makeLoop(4, 6);
+        press('p');
+        await settle();
+
+        removeVideo(VIDEO_ID);
+        await settle();
+
+        expect(entries()).toEqual([]);
+        expect(store.records.has(VIDEO_ID)).toBe(false);
+        expect(controller.view().panel).toEqual({ markers: [], loops: [] });
+        expect(controller.view().bar).toMatchObject({ markers: [], loops: [] });
+      });
+
+      it('stops repeating the Active Loop of the removed Video', async () => {
+        makeLoop(4, 6);
+        press('p');
+        await settle();
+        expect(controller.view().badge?.loop).not.toBeNull();
+
+        removeVideo(VIDEO_ID);
+        await settle();
+        player.moment = 7;
+        controller.tick();
+
+        expect(controller.view().badge?.loop).toBeNull();
+        expect(player.moment).toBe(7);
+      });
+
+      it('starts the Video on the page afresh, so a new Marker does not bring the removed ones back', async () => {
+        player.moment = 10;
+        press('m');
+        press('p');
+        await settle();
+        removeVideo(VIDEO_ID);
+        await settle();
+
+        player.moment = 20;
+        press('m');
+        await settle();
+
+        expect(controller.view().panel!.markers).toMatchObject([{ name: 'Marker 1', moment: '0:20.0' }]);
+        expect(store.records.get(VIDEO_ID)?.markers).toMatchObject([{ name: 'Marker 1', moment: 20 }]);
+        expect(entries()).toMatchObject([{ videoId: VIDEO_ID, markers: 1, loops: 0 }]);
+      });
+
+      it('forgets a Loop start marked with [ on the removed Video', async () => {
+        press('p');
+        player.moment = 3;
+        press('[');
+        await settle();
+        removeVideo(VIDEO_ID);
+        await settle();
+
+        player.moment = 8;
+        press(']');
+
+        expect(controller.view().panel!.loops).toEqual([]);
+      });
+
+      it('is not undone by a load of the Video still in flight', async () => {
+        keep(savedRecord({ videoId: VIDEO_ID }));
+        press('`');
+        press('`');
+        press('p');
+        const loading = controller.videoChanged({ address: YOUTUBE_VIDEO, player });
+        removeVideo(VIDEO_ID);
+        await loading;
+        await settle();
+
+        expect(controller.view().panel!.markers).toEqual([]);
+        expect(store.records.has(VIDEO_ID)).toBe(false);
+      });
+
+      it('works with no Video on the page', async () => {
+        keep(savedRecord({ videoId: OTHER_ID }));
+        await controller.videoChanged(null);
+        press('p');
+        await settle();
+
+        removeVideo(OTHER_ID);
+        await settle();
+
+        expect(entries()).toEqual([]);
+        expect(store.records.has(OTHER_ID)).toBe(false);
+      });
+
+      it('is ignored while the tool is off', async () => {
+        keep(savedRecord({ videoId: OTHER_ID }));
+        press('`');
+
+        removeVideo(OTHER_ID);
+        await settle();
+
+        expect(store.records.has(OTHER_ID)).toBe(true);
+      });
+
+      it('waits for a save still being written, so the record ends up gone', async () => {
+        store.holdWrites = true;
+        player.moment = 10;
+        press('m');
+        press('p');
+        await settle();
+
+        removeVideo(VIDEO_ID);
+        await releaseWrites();
+
+        expect(store.records.has(VIDEO_ID)).toBe(false);
+        expect(entries()).toEqual([]);
+      });
+
+      it('says so, and keeps the Video listed, when the Store cannot remove it', async () => {
+        keep(savedRecord({ videoId: OTHER_ID }));
+        press('p');
+        await settle();
+        store.failRemove = true;
+
+        removeVideo(OTHER_ID);
+        await settle();
+
+        expect(controller.view().popup).toBe('Could not remove the Video from the Library');
+        expect(entries().map((entry) => entry.videoId)).toEqual([OTHER_ID]);
+        expect(store.records.has(OTHER_ID)).toBe(true);
+      });
+
+      it('brings back the Markers and Loops of the Video on the page when the Store cannot remove it', async () => {
+        player.moment = 10;
+        press('m');
+        makeLoop(4, 6);
+        press('p');
+        await settle();
+        store.failRemove = true;
+
+        removeVideo(VIDEO_ID);
+        await settle();
+
+        expect(controller.view().popup).toBe('Could not remove the Video from the Library');
+        expect(controller.view().panel!.markers).toHaveLength(1);
+        expect(controller.view().panel!.loops).toHaveLength(1);
+        expect(entries()).toMatchObject([{ videoId: VIDEO_ID, markers: 1, loops: 1 }]);
+        expect(store.records.get(VIDEO_ID)?.markers).toHaveLength(1);
+      });
+
+      it('lets a Video whose removal failed be removed again', async () => {
+        keep(savedRecord({ videoId: OTHER_ID }));
+        press('p');
+        await settle();
+        store.failRemove = true;
+        removeVideo(OTHER_ID);
+        await settle();
+
+        store.failRemove = false;
+        removeVideo(OTHER_ID);
+        await settle();
+
+        expect(entries()).toEqual([]);
+        expect(store.records.has(OTHER_ID)).toBe(false);
+      });
+    });
+
     describe('exporting', () => {
       /** The files handed to the browser to download. */
       let saved: LibraryExport[];
