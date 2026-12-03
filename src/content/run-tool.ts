@@ -42,8 +42,10 @@ export function runTool(watchVideo: WatchVideo, layout: OverlayLayout) {
   let ticking: ReturnType<typeof setInterval> | null = null;
   let stopWatching: (() => void) | null = null;
 
-  function runWhileOn(on: boolean) {
-    if (on && !stopWatching) {
+  /** Brings the tick and the finder in line with the tool being on or off. Cheap to call often. */
+  function syncRunning() {
+    const on = controller.view().on;
+    if (on && !ticking) {
       ticking = setInterval(() => {
         controller.tick();
         render();
@@ -54,28 +56,27 @@ export function runTool(watchVideo: WatchVideo, layout: OverlayLayout) {
         void controller.videoChanged(video);
         render();
       });
-    } else if (!on && stopWatching) {
-      stopWatching();
-      stopWatching = null;
-      clearInterval(ticking!);
+    } else if (!on && ticking) {
+      clearInterval(ticking);
       ticking = null;
-      // The finder is gone, so no Video is known until it is started again.
+      stopWatching?.();
+      stopWatching = null;
+      // The controller forgets the Video on switch-off; so does the page's view of it.
       active = null;
-      void controller.videoChanged(null);
     }
   }
 
   // The key listener goes in first, at document_start, so it sees keys before the site does.
   listenForKeys((press) => {
     const result = controller.keyPress(press);
-    runWhileOn(controller.view().on);
+    syncRunning();
     // Browsers only allow full-screen during a user action, so it is asked for while handling the key.
     syncFullscreen(controller.view());
     return result;
   }, render);
 
   // On from the start when resuming after opening a Video from the Library.
-  runWhileOn(controller.view().on);
+  syncRunning();
 
   // `document.documentElement` exists at document_start, but wait for the body so the overlay
   // isn't wiped when the page finishes building.

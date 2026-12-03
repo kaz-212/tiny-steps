@@ -443,8 +443,10 @@ describe('Practice Controller', () => {
     const OTHER_VIDEO = 'https://www.youtube.com/watch?v=abcdefghijk';
     const press = (key: string) => controller.keyPress({ key, shift: false });
     const recordFor = (videoId: string) => store.records.get(videoId);
+    // The finder starts with the tool and reports the Video straight away.
     const switchOn = async () => {
       press('`');
+      await controller.videoChanged({ address: YOUTUBE_VIDEO, player });
       await settle();
     };
 
@@ -457,6 +459,7 @@ describe('Practice Controller', () => {
       await reloaded.videoChanged({ address, player: reloadedPlayer });
       const switchOnAgain = async () => {
         reloaded.keyPress({ key: '`', shift: false });
+        await reloaded.videoChanged({ address, player: reloadedPlayer });
         await settle();
       };
       return { controller: reloaded, player: reloadedPlayer, switchOn: switchOnAgain };
@@ -1161,8 +1164,10 @@ describe('Practice Controller', () => {
     const VIDEO_ID = 'youtube:dQw4w9WgXcQ';
     const press = (key: string) => controller.keyPress({ key, shift: false });
     const recordFor = (videoId: string) => store.records.get(videoId);
+    // The finder starts with the tool and reports the Video straight away.
     const switchOn = async () => {
       press('`');
+      await controller.videoChanged({ address: YOUTUBE_VIDEO, player });
       await settle();
     };
 
@@ -2334,6 +2339,7 @@ describe('Practice Controller', () => {
         const saves = store.saves;
 
         press('`');
+        await controller.videoChanged({ address: YOUTUBE_VIDEO, player });
         await settle();
 
         expect(store.saves).toBe(saves);
@@ -2344,6 +2350,7 @@ describe('Practice Controller', () => {
         keep(savedRecord({ videoId: VIDEO_ID, markers: [], loops: [] }));
         press('`');
         press('`');
+        await controller.videoChanged({ address: YOUTUBE_VIDEO, player });
         await settle();
 
         expect(store.records.has(VIDEO_ID)).toBe(false);
@@ -2962,8 +2969,9 @@ describe('Practice Controller', () => {
   });
 
   describe('the hint on switching on', () => {
-    it('shows "Press ? for keys, P for the panel" when switching on with a Video', () => {
+    it('shows "Press ? for keys, P for the panel" once the finder reports the Video', () => {
       controller.keyPress({ key: '`', shift: false });
+      controller.videoChanged({ address: YOUTUBE_VIDEO, player });
 
       expect(controller.view().popup).toBe('Press ? for keys, P for the panel');
     });
@@ -3000,6 +3008,55 @@ describe('Practice Controller', () => {
     });
   });
 
+  describe('switching off', () => {
+    const backtick = () => controller.keyPress({ key: '`', shift: false });
+
+    it('forgets the Video, as if the finder had reported none', () => {
+      backtick();
+      expect(controller.view().videoId).not.toBeNull();
+
+      backtick();
+
+      expect(controller.view().videoId).toBeNull();
+      // Back on with no report from the finder yet: there is no Video to control.
+      backtick();
+      expect(controller.keyPress({ key: ' ', shift: false })).toEqual({ handled: false });
+      expect(controller.view().badge).toMatchObject({ moment: null });
+    });
+
+    it('still puts the Video back to normal Speed before forgetting it', () => {
+      backtick();
+      player.currentSpeed = 0.5;
+
+      backtick();
+
+      expect(player.speed()).toBe(1);
+    });
+
+    it('clears a pop-up that is showing', () => {
+      backtick();
+      controller.videoChanged({ address: YOUTUBE_VIDEO, player });
+      expect(controller.view().popup).not.toBeNull();
+
+      backtick();
+
+      expect(controller.view().popup).toBeNull();
+    });
+
+    it('shows no pop-up for an export that finishes after the tool was switched off', async () => {
+      backtick();
+      store.holdLists = true;
+      const exporting = controller.exportLibrary(() => {});
+      await settle();
+      backtick();
+
+      store.heldLists.forEach((release) => release());
+      await exporting;
+
+      expect(controller.view().popup).toBeNull();
+    });
+  });
+
   describe('telling the content script when to run', () => {
     const backtick = () => controller.keyPress({ key: '`', shift: false });
 
@@ -3021,7 +3078,7 @@ describe('Practice Controller', () => {
 
     describe('when the Active Video finder only starts on switch-on', () => {
       beforeEach(() => {
-        // What the content script does as the tool is off: the finder is stopped, so no Video is known.
+        // The finder is stopped while the tool is off, so no Video is known.
         controller.videoChanged(null);
       });
 
@@ -3160,6 +3217,7 @@ describe('Practice Controller', () => {
 
     it('stays on, with no "No Video found" pop-up, when the next Video has not loaded yet', () => {
       controller.keyPress({ key: '`', shift: false });
+      controller.videoChanged({ address: YOUTUBE_VIDEO, player });
       clock.advance(2000);
       controller.tick();
 

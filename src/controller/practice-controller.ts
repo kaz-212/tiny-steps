@@ -64,8 +64,8 @@ export interface LegendGroup {
 export interface ViewState {
   /**
    * True while the tool is on. The content script runs its tick and the Active Video finder only
-   * while this is true, so a switched-off tool is idle. Stopping the finder reports no Video, and
-   * starting it reports the current one straight away.
+   * while this is true, so a switched-off tool is idle. Switching off makes the controller forget the
+   * Video; the finder, once started, reports the current one (or none) straight away.
    */
   on: boolean;
   /** The badge on the Video; null while the tool is off. */
@@ -137,7 +137,6 @@ export interface PracticeControllerDeps {
 }
 
 const POPUP_MS = 2000;
-const WELCOME = 'Press ? for keys, P for the panel';
 /** Nudge sizes in seconds, by lower-cased key. Z and X take the larger step with Shift. */
 const NUDGES: Record<string, (shift: boolean) => number> = {
   a: () => -0.1,
@@ -262,6 +261,8 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
   }
 
   function showPopup(message: string) {
+    // Nothing expires a pop-up while off (the tick is stopped), so a late one (an export finishing) is dropped.
+    if (!on) return;
     popup = { message, until: clock.now() + POPUP_MS };
   }
 
@@ -647,12 +648,20 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
       popup = null;
       closePanel();
       unloadSaved();
+      // The finder stops with the tool, so no Video is known until it starts again.
+      forgetVideo();
       return;
     }
-    // With the finder running only while on, there is usually no Video known yet: its first report decides.
-    if (player) showPopup(WELCOME);
-    else awaitingFirstReport = true;
+    // The finder starts with the tool and reports straight away: that report decides the pop-up.
+    awaitingFirstReport = true;
     void loadSaved();
+  }
+
+  function forgetVideo() {
+    player = null;
+    videoId = null;
+    address = '';
+    readTitle = undefined;
   }
 
   function togglePanel() {
@@ -773,7 +782,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
       readTitle = video?.title;
       if (on && awaitingFirstReport) {
         awaitingFirstReport = false;
-        showPopup(player ? WELCOME : 'No Video found');
+        showPopup(player ? 'Press ? for keys, P for the panel' : 'No Video found');
       }
       if (!videoIdChanged) return Promise.resolve();
       if (on) return loadSaved();
