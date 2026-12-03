@@ -16,11 +16,11 @@ const STYLE = `
                  background: transparent; color: inherit; font: inherit; font-size: 12px; line-height: 1; cursor: pointer; pointer-events: auto; }
   .badge .legend-button:hover, .badge .legend-button.on { background: rgba(245, 158, 11, 0.4); }
   .legend { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); box-sizing: border-box;
-            max-width: 92%; max-height: 92%; overflow: hidden; padding: 12px 16px; border-radius: 10px;
-            background: rgba(0, 0, 0, 0.85); border: 1px solid rgba(255, 255, 255, 0.25); columns: 230px 2; column-gap: 24px; }
+            width: max-content; padding: 12px 16px; border-radius: 10px;
+            background: rgba(0, 0, 0, 0.85); border: 1px solid rgba(255, 255, 255, 0.25); column-gap: 28px; }
   .legend .group { break-inside: avoid; margin-bottom: 10px; }
   .legend h3 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #f59e0b; }
-  .legend .row { display: flex; gap: 10px; margin-bottom: 2px; }
+  .legend .row { display: flex; gap: 10px; margin-bottom: 2px; white-space: nowrap; }
   .legend kbd { flex: none; min-width: 52px; font: inherit; font-weight: 600; color: #f59e0b; }
   .layer.badge-center .badge { left: 50%; transform: translateX(-50%); }
   .popup { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%);
@@ -156,6 +156,27 @@ export function createOverlay(
 
   /** What the Legend currently shows, so it is only rebuilt when something changed. */
   let drawnLegend = '';
+  /** The Video's size the Legend was last fitted to. */
+  let fittedTo = '';
+
+  /**
+   * Fits the Legend inside the Video, clear of the badge: one or two columns, whichever lets it
+   * stay biggest, shrunk if it still doesn't fit (a small player). Measured only when something changed.
+   */
+  function fitLegend(rect: DOMRect | undefined) {
+    const room = { width: (rect?.width ?? window.innerWidth) * 0.94, height: (rect?.height ?? window.innerHeight) - 2 * (BADGE_HEIGHT + PANEL_GAP) };
+    const key = `${drawnLegend}|${room.width}x${room.height}`;
+    if (key === fittedTo) return;
+    fittedTo = key;
+    let best = { columns: 1, scale: 0 };
+    for (const columns of [1, 2]) {
+      legend.style.columnCount = String(columns);
+      const scale = Math.min(1, room.width / legend.offsetWidth, Math.max(1, room.height) / legend.offsetHeight);
+      if (scale > best.scale + 0.01) best = { columns, scale };
+    }
+    legend.style.columnCount = String(best.columns);
+    legend.style.transform = `translate(-50%, -50%) scale(${Math.max(0.4, best.scale)})`;
+  }
   function renderLegend(groups: LegendGroup[]) {
     const signature = JSON.stringify(groups);
     if (signature === drawnLegend) return;
@@ -354,8 +375,13 @@ export function createOverlay(
       gap.textContent = view.badge?.gap ?? '';
       legendButton.classList.toggle('on', view.legend !== null);
       legend.hidden = !view.legend;
-      if (view.legend) renderLegend(view.legend);
-      else drawnLegend = '';
+      if (view.legend) {
+        renderLegend(view.legend);
+        fitLegend(rect);
+      } else {
+        drawnLegend = '';
+        fittedTo = '';
+      }
       popup.hidden = view.popup === null;
       popup.textContent = view.popup ?? '';
 

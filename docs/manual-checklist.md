@@ -117,7 +117,7 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 - [ ] Press `?`: a Legend card appears over the middle of the Video, with Playback, Markers, Loops and View groups, listing every key (including `?` itself, "Show / hide this list"). The Video keeps playing. Press `?` again: it goes. YouTube's own `?` (its shortcuts dialog) doesn't also open.
 - [ ] Click the badge's `?` button: the Legend opens and closes the same way, and the Video doesn't pause or change. After clicking it, `Space`, `m` and `?` still work without clicking the Video first.
 - [ ] With the Legend open, use the tool as normal (`m`, `Space`, `a`): the Legend stays and doesn't block clicks on the Video. Switch the tool off: it goes, and doesn't come back when switched on again.
-- [ ] In a small player (default view in a narrow window) the Legend stays inside the Video (its groups sit in two columns).
+- [ ] The Legend fits inside the Video, clear of the badge, with every row showing: one column in a tall narrow player, two in a wide short one, and shrunk if the player is small (try a small Instagram viewer and YouTube's miniplayer-sized window). Resize the window with it open: it refits.
 - [ ] The Legend's rows match the keys: try a few and check they do what the row says.
 
 ### Typing in text fields
@@ -188,6 +188,7 @@ Instagram layout in `src/ui/overlay.ts` (where the badge, panel and Practice Bar
 ### Legend
 - [ ] The badge ends with a `?` button; clicking it opens and closes the Legend over the middle of the Reel, and the Reel doesn't pause, mute or like.
 - [ ] Press `?`: same as the button. Switch on: the "Press ? for keys, P for the panel" pop-up shows.
+- [ ] In the small Reel viewer (a Reel opened from the Saved grid), all four groups show and nothing is cut off or under the badge.
 - [ ] Scroll to the next Reel with the Legend open: it stays, centred on the Reel on screen.
 
 ### Scrolling to the next Reel
