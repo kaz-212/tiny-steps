@@ -13,7 +13,7 @@ const STYLE = `
   .popup { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%);
            padding: 8px 14px; border-radius: 8px; background: rgba(0, 0, 0, 0.8);
            font-size: 15px; white-space: nowrap; }
-  .panel { position: fixed; z-index: 2147483647; box-sizing: border-box; width: 300px; max-height: 70vh;
+  .panel { position: fixed; z-index: 2147483647; box-sizing: border-box; width: 300px;
            overflow-y: auto; padding: 10px 12px; border-radius: 10px; color: #fff;
            background: rgba(20, 20, 20, 0.92); border: 1px solid rgba(255, 255, 255, 0.2);
            font: 13px/1.3 system-ui, sans-serif; pointer-events: auto; }
@@ -37,6 +37,10 @@ const STYLE = `
 
 const PANEL_WIDTH = 300;
 const PANEL_GAP = 8;
+/** Room needed under the Video to put the panel there. */
+const MIN_ROOM_BELOW = 160;
+/** Space the badge takes at the top of the window, kept clear when the panel has to sit over the Video. */
+const BADGE_HEIGHT = 44;
 
 export interface Overlay {
   /** Draws the view state over `anchor` (the Video), or over the whole window if there is none. */
@@ -156,16 +160,26 @@ export function createOverlay(onCommand: (command: PanelCommand) => void): Overl
     return row;
   }
 
-  /** Beside the Video if there is room, so it doesn't cover it; otherwise at the window's right edge. */
+  /** Beside the Video if there is room, else below it, so it doesn't cover it; failing both, over its right edge. */
   function placePanel(anchor: DOMRect | undefined) {
     const roomRight = anchor ? window.innerWidth - anchor.right : 0;
+    const roomBelow = anchor ? window.innerHeight - anchor.bottom : 0;
+    let left: number;
+    let top: number;
     if (anchor && roomRight >= PANEL_WIDTH + 2 * PANEL_GAP) {
-      panel.style.left = `${anchor.right + PANEL_GAP}px`;
-      panel.style.top = `${Math.max(PANEL_GAP, anchor.top)}px`;
+      left = anchor.right + PANEL_GAP;
+      top = Math.max(PANEL_GAP, anchor.top);
+    } else if (anchor && roomBelow >= MIN_ROOM_BELOW) {
+      left = Math.max(PANEL_GAP, anchor.right - PANEL_WIDTH);
+      top = anchor.bottom + PANEL_GAP;
     } else {
-      panel.style.left = `${window.innerWidth - PANEL_WIDTH - PANEL_GAP}px`;
-      panel.style.top = `${PANEL_GAP + 44}px`;
+      left = window.innerWidth - PANEL_WIDTH - PANEL_GAP;
+      top = PANEL_GAP + BADGE_HEIGHT;
     }
+    panel.style.left = `${left}px`;
+    panel.style.top = `${top}px`;
+    // Never run off the bottom of the window; the list scrolls instead.
+    panel.style.maxHeight = `${Math.max(120, window.innerHeight - top - PANEL_GAP)}px`;
   }
 
   // Fullscreen shows only the fullscreen element's subtree, so move the overlay inside it.

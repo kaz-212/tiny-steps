@@ -72,11 +72,12 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 ### Panel
 - [ ] With the tool on, press `p`. A panel opens beside the Video (at normal window width, over the suggestions column, not over the Video), listing "Markers" in time order (each with the number key that jumps to it) and "Loops" with their start–end. YouTube's own `p` doesn't also fire. Press `p` again: it closes. Holding `p` toggles only once.
 - [ ] With the tool off, `p` goes back to YouTube. Switch the tool off with the panel open: it closes.
-- [ ] In theater mode, and in fullscreen, the panel still opens (at the window's right edge, below the badge) and the badge is still visible.
+- [ ] In theater mode (video fills the width), the panel opens below the Video if there is room, so it doesn't cover it. In fullscreen, or in a window with no room anywhere, it sits over the Video's right edge below the badge; it never runs off the bottom of the window (the list scrolls). The badge stays visible.
 - [ ] Add a Marker with `m` and make a Loop with `[` `]` while the panel is open: they appear in it straight away. Trim the Loop with `,` / `.`: its times change. `L`: the Active Loop's highlight goes away and comes back.
 - [ ] Click a Marker's time: the Video jumps there, with a "Jumped to …" pop-up. Make 10 Markers: the tenth has no number, and clicking it still jumps. Clicking a Marker past the Active Loop's end switches the Loop off (pop-up says so).
 - [ ] Click a Marker's name, type "bar 9 fill" and press `Enter`: the name changes. Type in the field and press `Escape`: the old name stays. Clear the name and press `Enter`: the old name stays. Click away from the field instead of pressing `Enter`: the new name is kept.
 - [ ] While typing in a name field, letters, `Space` and `` ` `` are typed as text: the tool and YouTube's own keys (`m`, `k`, `f`, `Space`) don't react.
+- [ ] Press `Tab` until a panel button is focused, then `Space` or `Enter`: it presses the button, and the Video's play/pause doesn't also toggle.
 - [ ] After clicking any panel button (jump, activate, ×), the tool's keys (`Space`, `m`, `a`) still work without clicking the Video first.
 - [ ] Click a Loop's times: it becomes the Active Loop (highlighted, shown on the badge), the Video goes to its start and repeats it. Click another Loop: it replaces the first (only one is highlighted).
 - [ ] Rename a Loop: the badge shows the new name.

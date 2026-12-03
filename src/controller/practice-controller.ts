@@ -15,10 +15,12 @@ export interface KeyResult {
   handled: boolean;
 }
 
+type ItemKind = 'marker' | 'loop';
+
 /** A change the musician makes from the panel. Markers and Loops are named by their IDs. */
 export type PanelCommand =
-  | { type: 'rename'; item: 'marker' | 'loop'; id: string; name: string }
-  | { type: 'delete'; item: 'marker' | 'loop'; id: string }
+  | { type: 'rename'; item: ItemKind; id: string; name: string }
+  | { type: 'delete'; item: ItemKind; id: string }
   /** Jump to a Marker. */
   | { type: 'jump'; id: string }
   /** Make a Loop the Active Loop. */
@@ -405,7 +407,7 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
     showPopup(`${loop.name}: ${describeLoop(activeLoop()!)}`);
   }
 
-  function renameItem(item: 'marker' | 'loop', id: string, name: string) {
+  function renameItem(item: ItemKind, id: string, name: string) {
     const trimmed = name.trim();
     if (!trimmed) return;
     if (item === 'marker') markers = markers.map((marker) => (marker.id === id ? { ...marker, name: trimmed } : marker));
@@ -413,7 +415,7 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
     saveRecord({ freshTitle: true });
   }
 
-  function deleteItem(item: 'marker' | 'loop', id: string) {
+  function deleteItem(item: ItemKind, id: string) {
     if (item === 'marker') markers = markers.filter((marker) => marker.id !== id);
     else {
       loops = loops.filter((loop) => loop.id !== id);

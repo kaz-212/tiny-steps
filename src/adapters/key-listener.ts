@@ -41,7 +41,10 @@ export function listenForKeys(
 
 function isTypingTarget(event: KeyboardEvent): boolean {
   // composedPath()[0] sees through shadow DOM, where `event.target` is retargeted to the host.
-  const target = event.composedPath()[0];
+  const path = event.composedPath();
+  // Keys pressed in our own panel (typing a name, or Space/Enter on a focused button) belong to it.
+  if (path.some((node) => node instanceof Element && node.localName === 'tiny-steps-overlay')) return true;
+  const target = path[0];
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || target.matches('input, textarea, select');
 }
