@@ -70,7 +70,7 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 - [ ] Set a Gap, then click another Video: the badge still shows the Gap. Switch the tool off and on: the Gap is back to none. Reload the tab: no Gap.
 
 ### Panel
-- [ ] With the tool on, press `p`. A panel opens beside the Video (at normal window width, over the suggestions column, not over the Video), listing "Markers" in time order (each with the number key that jumps to it) and "Loops" with their start–end. YouTube's own `p` doesn't also fire. Press `p` again: it closes. Holding `p` toggles only once.
+- [ ] With the tool on, press `p`. A panel opens beside the Video (if you haven't moved it: see "Moving the panel"; at normal window width, over the suggestions column, not over the Video), listing "Markers" in time order (each with the number key that jumps to it) and "Loops" with their start–end. YouTube's own `p` doesn't also fire. Press `p` again: it closes. Holding `p` toggles only once.
 - [ ] With the tool off, `p` goes back to YouTube. Switch the tool off with the panel open: it closes.
 - [ ] In theater mode (video fills the width), the panel opens below the Video if there is room, so it doesn't cover it. In fullscreen, or in a window with no room anywhere, it sits over the Video's right edge below the badge; it never runs off the bottom of the window (the list scrolls). The badge stays visible.
 - [ ] Add a Marker with `m` and make a Loop with `[` `]` while the panel is open: they appear in it straight away. Trim the Loop with `,` / `.`: its times change. `L`: the Active Loop's highlight goes away and comes back.
@@ -84,6 +84,17 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 - [ ] Click `×` on a Marker: it disappears and the number keys follow the new order. Click `×` on the Active Loop: looping stops. Add a Marker after deleting the highest-numbered one: it gets the next unused number.
 - [ ] Reload the tab, press `` ` `` then `p`: the renames and deletes are still there.
 - [ ] Extension storage: the Video's record shows the new names and no deleted Markers or Loops.
+
+### Moving the panel
+- [ ] Open the panel (`p`). A slim header strip at its top reads "Tiny Steps" with a grip, and the pointer becomes a hand over it. Drag the header: the panel follows the mouse and stays where you let go. Dragging never pauses the Video or reaches YouTube.
+- [ ] After dragging, click a Marker's name, a button, a Library entry and "Export": they all still work, and the panel's list still scrolls under the header.
+- [ ] Click the header without moving: nothing moves and nothing is saved.
+- [ ] Move to another Video (click a suggestion) and open the panel: it is where you left it. Reload the tab, switch on and press `p`: still there. In extension storage there is a `panelPosition:youtube` entry, and no Video's record changed.
+- [ ] Shrink the window (narrower and shorter) with the panel dragged to the bottom right: the panel stays fully inside the window, including its bottom edge (the list scrolls). Grow the window back: the panel returns to where you put it.
+- [ ] Drag the panel hard against each edge of the window and let go: it stops fully inside the window, and dragging back the other way follows the mouse at once (no hidden extra distance).
+- [ ] Double-click the header: the panel goes back to automatic placement (beside the Video, below it, or over its edge). Reload: still automatic. `panelPosition:youtube` is gone from extension storage. Double-clicking doesn't select the text "Tiny Steps".
+- [ ] Drag the panel, then enter full-screen (`f`) with the panel open: it sits in its automatic place over the Video, and dragging the header does nothing. Leave full-screen: it is back at your position.
+- [ ] After dragging, `Space`, `m` and `a` still work without clicking the Video first.
 
 ### Library and export
 - [ ] With the tool on, click a Video in the Library's list: the page loads that Video with the badge already showing and the panel still open, with its Markers and Loops listed (no need to press `` ` `` or `p` again). Then reload the tab: the tool is off and the panel is closed.
@@ -167,7 +178,7 @@ Instagram layout in `src/ui/overlay.ts` (where the badge, panel and Practice Bar
 - [ ] Set Speed below 100%, then scroll to the next Reel: it plays at 100% (badge `100%`). Scroll back: still 100%.
 
 ### Panel and Library
-- [ ] Press `p`: the panel opens beside the Reel, not over it, and clear of Instagram's like/comment/share buttons (at normal window width). In a narrow window it opens below the Reel or, failing that, over the Video's right edge; it never runs off the bottom of the window.
+- [ ] Press `p` (with the panel not moved): the panel opens beside the Reel, not over it, and clear of Instagram's like/comment/share buttons (at normal window width). In a narrow window it opens below the Reel or, failing that, over the Video's right edge; it never runs off the bottom of the window.
 - [ ] Markers and Loops show in the panel and update as you add them; rename, jump, activate and delete work. Typing a name doesn't trigger Instagram's keys.
 - [ ] The Library lists the Reel with "Instagram", its Marker and Loop counts and "just now". Add a Marker to a second Reel: both are listed, most recent first, and the one you are on is highlighted.
 - [ ] Click the other Reel's entry: the page loads it with the badge showing and the panel still open (no `` ` `` or `p` needed). Reload: the tool is off.
@@ -190,6 +201,14 @@ Instagram layout in `src/ui/overlay.ts` (where the badge, panel and Practice Bar
 - [ ] Press `?`: same as the button. Switch on: the "Press ? for keys, P for the panel" pop-up shows.
 - [ ] In the small Reel viewer (a Reel opened from the Saved grid), all four groups show and nothing is cut off or under the badge.
 - [ ] Scroll to the next Reel with the Legend open: it stays, centred on the Reel on screen.
+
+### Moving the panel
+- [ ] Open the panel (`p`) and drag its header: the panel follows the mouse and stays where you let go. The Reel doesn't pause, mute or like, and nothing opens.
+- [ ] Names, buttons and Library entries in the dragged panel still work.
+- [ ] Scroll to the next Reel, and reload the tab: the panel is where you left it. Extension storage has a `panelPosition:instagram` entry, separate from `panelPosition:youtube`: moving the panel on YouTube doesn't move it here, and the reverse.
+- [ ] Shrink the window: the panel stays fully inside it.
+- [ ] Double-click the header: automatic placement is back (beside the Reel, clear of the like/comment/share buttons).
+- [ ] In Instagram's full-screen, the panel is placed automatically and can't be dragged.
 
 ### Scrolling to the next Reel
 - [ ] On the Reels tab, switch the tool on, then scroll down through several Reels without pressing `` ` ``. The tool stays on, the badge follows the Reel on screen, and `Space` pauses that Reel, not the one scrolled past.
