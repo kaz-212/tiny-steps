@@ -45,6 +45,7 @@ const NUDGES: Record<string, (shift: boolean) => number> = {
   z: (shift) => (shift ? -5 : -1),
   x: (shift) => (shift ? 5 : 1),
 };
+const NORMAL_SPEED = 1;
 const SPEED_STEP_PERCENT = 5;
 const MIN_SPEED_PERCENT = 25;
 const MAX_SPEED_PERCENT = 150;
@@ -71,6 +72,10 @@ export function createPracticeController({ clock }: PracticeControllerDeps): Pra
     return player ? formatMoment(player.currentTime()) : null;
   }
 
+  function resetSpeed(target: Player | null) {
+    target?.setSpeed(NORMAL_SPEED);
+  }
+
   function changeSpeed(player: Player, stepPercent: number) {
     const percent = Math.round(player.speed() * 100) + stepPercent;
     const clamped = Math.min(MAX_SPEED_PERCENT, Math.max(MIN_SPEED_PERCENT, percent));
@@ -93,7 +98,7 @@ export function createPracticeController({ clock }: PracticeControllerDeps): Pra
         if (repeat) return { handled: true };
         on = !on;
         if (on && !player) showPopup('No Video found');
-        if (!on) player?.setSpeed(1);
+        if (!on) resetSpeed(player);
         return { handled: true };
       }
       if (on && player && key === ' ') {
@@ -116,11 +121,11 @@ export function createPracticeController({ clock }: PracticeControllerDeps): Pra
     videoChanged(video) {
       const nextVideoId = video ? recognizeVideo(video.address) : null;
       const nextPlayer = video && nextVideoId ? video.player : null;
-      const isNewVideo = nextVideoId !== videoId || nextPlayer !== player;
-      if (on && isNewVideo) {
-        // Speed isn't saved: each Video starts at its real tempo.
-        player?.setSpeed(1);
-        nextPlayer?.setSpeed(1);
+      // The finder wraps the element afresh on every report, so compare Videos, not Players.
+      if (on && nextVideoId !== videoId) {
+        // Speed isn't saved: each Video starts at normal Speed.
+        resetSpeed(player);
+        if (nextPlayer !== player) resetSpeed(nextPlayer);
       }
       videoId = nextVideoId;
       player = nextPlayer;

@@ -143,6 +143,16 @@ describe('Practice Controller', () => {
       expect(controller.view().badge?.speed).toBe('100%');
     });
 
+    it('keeps Speed when a new link to the same Video wraps the same element again', () => {
+      const rewrapped = new FakePlayer();
+      rewrapped.currentSpeed = 0.75;
+
+      controller.videoChanged({ address: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s', player: rewrapped });
+
+      expect(rewrapped.currentSpeed).toBeCloseTo(0.75);
+      expect(controller.view().badge?.speed).toBe('75%');
+    });
+
     it('returns to 100% when the site reuses the same element for a different Video', () => {
       controller.videoChanged({ address: 'https://www.youtube.com/watch?v=abcdefghijk', player });
 
@@ -277,7 +287,7 @@ describe('Practice Controller', () => {
       controller.keyPress({ key: '`', shift: false });
 
       expect(controller.view().popup).toBe('No Video found');
-      expect(controller.view().badge).toMatchObject({ moment: null });
+      expect(controller.view().badge).toEqual({ moment: null, speed: null });
     });
 
     it('lets the pop-up fade after a couple of seconds', () => {
