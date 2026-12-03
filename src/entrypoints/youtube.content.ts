@@ -31,7 +31,10 @@ export default defineContentScript({
     // `document.documentElement` exists at document_start, but wait for the body so the overlay
     // isn't wiped when the page finishes building.
     const start = () => {
-      overlay = createOverlay();
+      overlay = createOverlay((command) => {
+        controller.panelCommand(command);
+        render();
+      });
       setInterval(() => {
         controller.tick();
         render();

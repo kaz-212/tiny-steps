@@ -1,4 +1,4 @@
-import type { ViewState } from '../controller/practice-controller';
+import type { PanelCommand, PanelView, ViewState } from '../controller/practice-controller';
 
 const STYLE = `
   :host { all: initial; }
@@ -13,8 +13,35 @@ const STYLE = `
   .popup { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%);
            padding: 8px 14px; border-radius: 8px; background: rgba(0, 0, 0, 0.8);
            font-size: 15px; white-space: nowrap; }
+  .panel { position: fixed; z-index: 2147483647; box-sizing: border-box; width: 300px;
+           overflow-y: auto; padding: 10px 12px; border-radius: 10px; color: #fff;
+           background: #181818; border: 1px solid rgba(255, 255, 255, 0.35);
+           box-shadow: 0 8px 28px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(0, 0, 0, 0.6);
+           font: 14px/1.3 system-ui, sans-serif; pointer-events: auto; }
+  .panel h3 { margin: 10px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #f59e0b; }
+  .panel h3:first-child { margin-top: 0; }
+  .panel .empty { color: #bbb; }
+  .panel .row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .panel .row.active { background: rgba(245, 158, 11, 0.28); border-radius: 6px; }
+  .panel .number { width: 14px; text-align: center; opacity: 0.6; }
+  .panel input { flex: 1; min-width: 0; padding: 3px 6px; color: inherit; font: inherit;
+                 background: transparent; border: 1px solid transparent; border-radius: 4px; }
+  .panel input:hover, .panel input:focus { border-color: rgba(255, 255, 255, 0.35); outline: none; }
+  .panel button { padding: 3px 7px; color: inherit; font: inherit; cursor: pointer; border-radius: 4px;
+                  background: #3a3a3a; border: 1px solid transparent;
+                  font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .panel button:hover { background: #555; }
+  .panel button.delete { padding: 3px 6px; opacity: 0.7; }
+  .panel .row.active button.activate { color: #f59e0b; }
   [hidden] { display: none; }
 `;
+
+const PANEL_WIDTH = 300;
+const PANEL_GAP = 8;
+/** Room needed under the Video to put the panel there. */
+const MIN_ROOM_BELOW = 160;
+/** Space the badge takes at the top of the window, kept clear when the panel has to sit over the Video. */
+const BADGE_HEIGHT = 44;
 
 export interface Overlay {
   /** Draws the view state over `anchor` (the Video), or over the whole window if there is none. */
@@ -22,7 +49,7 @@ export interface Overlay {
 }
 
 /** The on-page UI: draws the view state in a shadow DOM so the site's styles can't interfere. */
-export function createOverlay(): Overlay {
+export function createOverlay(onCommand: (command: PanelCommand) => void): Overlay {
   const host = document.createElement('tiny-steps-overlay');
   const shadow = host.attachShadow({ mode: 'open' });
   shadow.innerHTML = `
@@ -30,7 +57,8 @@ export function createOverlay(): Overlay {
     <div class="layer">
       <div class="badge" hidden><b>Tiny Steps</b><span class="moment"></span><span class="speed"></span><span class="loop"></span><span class="gap"></span></div>
       <div class="popup" hidden></div>
-    </div>`;
+    </div>
+    <div class="panel" hidden></div>`;
 
   const layer = shadow.querySelector<HTMLElement>('.layer')!;
   const badge = shadow.querySelector<HTMLElement>('.badge')!;
@@ -39,6 +67,121 @@ export function createOverlay(): Overlay {
   const loop = shadow.querySelector<HTMLElement>('.loop')!;
   const gap = shadow.querySelector<HTMLElement>('.gap')!;
   const popup = shadow.querySelector<HTMLElement>('.popup')!;
+  const panel = shadow.querySelector<HTMLElement>('.panel')!;
+
+  // Keys typed into the panel (renaming) belong to the panel: keep them from the site's own shortcuts.
+  for (const type of ['keydown', 'keyup', 'keypress']) panel.addEventListener(type, (event) => event.stopPropagation());
+  // Clicking a button shouldn't take keyboard focus, so the tool's keys keep working afterwards.
+  panel.addEventListener('mousedown', (event) => {
+    if ((event.target as Element).closest('button')) event.preventDefault();
+  });
+
+  /** What the panel currently shows, so it is only rebuilt when something changed (not every tick). */
+  let drawnPanel = '';
+  function renderPanel(view: PanelView) {
+    const signature = JSON.stringify(view);
+    // Rebuilding would throw away a name being typed; it catches up once the field loses focus.
+    if (signature === drawnPanel || shadow.activeElement?.tagName === 'INPUT') return;
+    drawnPanel = signature;
+    panel.replaceChildren(
+      heading('Markers'),
+      ...(view.markers.length ? view.markers.map(markerRow) : [empty('No Markers yet: press M')]),
+      heading('Loops'),
+      ...(view.loops.length ? view.loops.map(loopRow) : [empty('No Loops yet: press [ then ]')]),
+    );
+  }
+
+  function heading(text: string): HTMLElement {
+    const element = document.createElement('h3');
+    element.textContent = text;
+    return element;
+  }
+
+  function empty(text: string): HTMLElement {
+    const element = document.createElement('div');
+    element.className = 'empty';
+    element.textContent = text;
+    return element;
+  }
+
+  function button(label: string, className: string, title: string, onClick: () => void): HTMLButtonElement {
+    const element = document.createElement('button');
+    element.className = className;
+    element.textContent = label;
+    element.title = title;
+    element.addEventListener('click', () => {
+      // Clicks don't move focus, so end any rename in progress (saving it) and let the list redraw.
+      (shadow.activeElement as HTMLElement | null)?.blur();
+      onClick();
+    });
+    return element;
+  }
+
+  /** A name that is renamed by typing in it: Enter keeps the new name, Escape goes back to the old one. */
+  function nameField(item: 'marker' | 'loop', id: string, name: string): HTMLInputElement {
+    const input = document.createElement('input');
+    input.value = name;
+    input.title = 'Click to rename';
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') input.blur();
+      if (event.key === 'Escape') {
+        input.value = name;
+        input.blur();
+      }
+    });
+    input.addEventListener('change', () => onCommand({ type: 'rename', item, id, name: input.value }));
+    // Whatever was typed is now saved or dropped, so show the controller's version again.
+    input.addEventListener('blur', () => (drawnPanel = ''));
+    return input;
+  }
+
+  function markerRow(marker: PanelView['markers'][number]): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const number = document.createElement('span');
+    number.className = 'number';
+    number.textContent = marker.number === null ? '' : String(marker.number);
+    row.append(
+      number,
+      nameField('marker', marker.id, marker.name),
+      button(marker.moment, 'jump', 'Jump here', () => onCommand({ type: 'jump', id: marker.id })),
+      button('×', 'delete', 'Delete', () => onCommand({ type: 'delete', item: 'marker', id: marker.id })),
+    );
+    return row;
+  }
+
+  function loopRow(loop: PanelView['loops'][number]): HTMLElement {
+    const row = document.createElement('div');
+    row.className = loop.active ? 'row active' : 'row';
+    row.append(
+      nameField('loop', loop.id, loop.name),
+      button(`${loop.start}–${loop.end}`, 'activate', 'Make this the Active Loop', () => onCommand({ type: 'activate', id: loop.id })),
+      button('×', 'delete', 'Delete', () => onCommand({ type: 'delete', item: 'loop', id: loop.id })),
+    );
+    return row;
+  }
+
+  /** Beside the Video if there is room, else below it, so it doesn't cover it; failing both, over its right edge. */
+  function placePanel(anchor: DOMRect | undefined) {
+    const roomRight = anchor ? window.innerWidth - anchor.right : 0;
+    const roomBelow = anchor ? window.innerHeight - anchor.bottom : 0;
+    let left: number;
+    let top: number;
+    if (anchor && roomRight >= PANEL_WIDTH + 2 * PANEL_GAP) {
+      left = anchor.right + PANEL_GAP;
+      top = Math.max(PANEL_GAP, anchor.top);
+    } else if (anchor && roomBelow >= MIN_ROOM_BELOW) {
+      left = Math.max(PANEL_GAP, anchor.right - PANEL_WIDTH);
+      top = anchor.bottom + PANEL_GAP;
+    } else {
+      left = window.innerWidth - PANEL_WIDTH - PANEL_GAP;
+      top = PANEL_GAP + BADGE_HEIGHT;
+    }
+    panel.style.left = `${left}px`;
+    panel.style.top = `${top}px`;
+    // Never run off the bottom of the window; the list scrolls instead.
+    panel.style.maxHeight = `${Math.max(120, window.innerHeight - top - PANEL_GAP)}px`;
+  }
 
   // Fullscreen shows only the fullscreen element's subtree, so move the overlay inside it.
   function attach() {
@@ -64,6 +207,14 @@ export function createOverlay(): Overlay {
       gap.textContent = view.badge?.gap ?? '';
       popup.hidden = view.popup === null;
       popup.textContent = view.popup ?? '';
+
+      panel.hidden = !view.panel;
+      if (view.panel) {
+        renderPanel(view.panel);
+        placePanel(rect);
+      } else {
+        drawnPanel = '';
+      }
     },
   };
 }
