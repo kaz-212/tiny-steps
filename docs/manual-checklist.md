@@ -85,6 +85,18 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 - [ ] Reload the tab, press `` ` `` then `p`: the renames and deletes are still there.
 - [ ] Extension storage: the Video's record shows the new names and no deleted Markers or Loops.
 
+### Library and export
+- [ ] Open the panel (`p`) after adding a Marker to a Video: a "Library" section lists it with its title, "YouTube", "1 Marker, 0 Loops" and "just now". The Video you are on is highlighted.
+- [ ] Add a Marker or Loop while the panel is open: the counts update straight away.
+- [ ] Practise a second Video, then open the panel there: both Videos are listed, the most recently opened first, each with its own counts and a sensible "N min ago".
+- [ ] Click an entry for another Video: the browser goes to that Video. (This is a normal page load, so the tool is off afterwards; press `` ` `` again.) Ctrl/Cmd-click opens it in a new tab.
+- [ ] Back on that Video, switch the tool on: its Markers and Loops are there.
+- [ ] Delete a Video's last Marker (with no Loops): it leaves the Library at once. With a Loop left, it stays; delete that too and it leaves. In extension storage, its `video:` record is gone. Add a Marker again: it is back.
+- [ ] With nothing in the Library the section reads "Videos you add a Marker or Loop to appear here" and still has an Export button. With the Store empty (fresh install, or clear extension storage), clicking it shows "Nothing to export yet" and nothing downloads.
+- [ ] Click "Export": a file `tiny-steps-library-<today>.json` downloads, and only then a pop-up says "Exported N Videos". It is JSON with `format`, `version`, `exportedAt` and a `videos` list holding every record in the Store (address, title, last-opened time, Markers and Loops).
+- [ ] Press `m` and click "Export" straight away: the file holds the new Marker.
+- [ ] Switch the tool off with the panel open: it closes, and nothing about the Library stays on screen.
+
 ### Typing in text fields
 - [ ] Switch on, click the search box (or a comment box) and type `` ` `` and spaces. They are typed as normal and the tool doesn't react.
 

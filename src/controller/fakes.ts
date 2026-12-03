@@ -38,17 +38,49 @@ export class FakePlayer implements Player {
 
 export class FakeStore implements Store {
   records = new Map<string, VideoRecord>();
-  /** How many times the Store has been asked to load or save, to check it is left alone. */
+  /** How many times the Store has been asked to load, save or list, to check it is left alone. */
   loads = 0;
   saves = 0;
+  lists = 0;
+  /** Makes `list` fail, as a broken Store would. */
+  failList = false;
+  /** When true, saves and removes wait in `heldWrites` until the test lets them through, as a slow Store would. */
+  holdWrites = false;
+  heldWrites: (() => void)[] = [];
+  /** When true, `list` answers only when the test calls its entry in `heldLists`, with the records as they were when asked. */
+  holdLists = false;
+  heldLists: (() => void)[] = [];
 
   async load(videoId: string) {
     this.loads++;
     return this.records.get(videoId);
   }
-  async save(record: VideoRecord) {
+  save(record: VideoRecord) {
     this.saves++;
-    this.records.set(record.videoId, record);
+    return this.write(() => this.records.set(record.videoId, record));
+  }
+  remove(videoId: string) {
+    return this.write(() => this.records.delete(videoId));
+  }
+  async list() {
+    this.lists++;
+    const records = [...this.records.values()];
+    if (this.holdLists) await new Promise<void>((resolve) => this.heldLists.push(resolve));
+    if (this.failList) throw new Error('Store unavailable');
+    return records;
+  }
+
+  private write(apply: () => void): Promise<void> {
+    if (!this.holdWrites) {
+      apply();
+      return Promise.resolve();
+    }
+    return new Promise((resolve) =>
+      this.heldWrites.push(() => {
+        apply();
+        resolve();
+      }),
+    );
   }
 }
 

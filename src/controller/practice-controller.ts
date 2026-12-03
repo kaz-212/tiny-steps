@@ -1,6 +1,9 @@
-import { formatMoment } from './format';
+import { formatMoment, pluralize } from './format';
+import { exportFile, libraryEntries, type LibraryExport, type LibraryView } from './library';
 import { recognizeVideo } from './video-id';
-import type { Clock, Loop, Marker, Player, Store } from './ports';
+import type { Clock, Loop, Marker, Player, Store, VideoRecord } from './ports';
+
+export type { LibraryEntry, LibraryExport, LibraryView } from './library';
 
 export interface KeyPress {
   /** `KeyboardEvent.key`, e.g. `` ` ``, ` ` (Space), `m`. */
@@ -41,6 +44,8 @@ export interface ViewState {
   popup: string | null;
   /** The panel; null while it is closed or the tool is off. */
   panel: PanelView | null;
+  /** The Library, shown in the panel; null whenever the panel is. */
+  library: LibraryView | null;
   /** The recognised Video, or null if the address isn't a Video. */
   videoId: string | null;
 }
@@ -61,6 +66,12 @@ export interface PracticeController {
   videoChanged(video: VideoOnPage | null): Promise<void>;
   /** Applies a change from the panel. Ignored while the tool is off. */
   panelCommand(command: PanelCommand): void;
+  /**
+   * Writes every record in the Store, Markers and Loops included, into a file and hands it to `save`
+   * (the download), then confirms with a pop-up. If there is nothing to write, or the Store or `save`
+   * fails, a pop-up says so instead. Does nothing while the tool is off.
+   */
+  exportLibrary(save: (file: LibraryExport) => void | Promise<void>): Promise<void>;
   /** Call often (every ~25ms): it keeps the badge and pop-ups current and repeats the Active Loop. */
   tick(): void;
   view(): ViewState;
@@ -147,6 +158,12 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
   let savedTitle: string | null = null;
   let popup: { message: string; until: number } | null = null;
   let panelOpen = false;
+  /** The Library's records, read from the Store only while the panel is open. */
+  let library: { state: 'loading' } | { state: 'failed' } | { state: 'ready'; records: VideoRecord[] } | null = null;
+  /** Changes whenever the Library is read or dropped, so a late answer can tell it is out of date. */
+  let libraryToken = 0;
+  /** The Store writes, one after another, so they land in the order they were made. Never rejects. */
+  let writes: Promise<void> = Promise.resolve();
 
   function activeLoop(): Loop | undefined {
     return loops.find((loop) => loop.id === activeLoopId);
@@ -223,24 +240,64 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
     showPopup(`Speed ${clamped}%`);
   }
 
+  /** Runs a Store write once the earlier ones have finished, whether they worked or not. */
+  function write(operation: () => Promise<void>): Promise<void> {
+    const written = writes.then(operation);
+    writes = written.catch(() => {});
+    return written;
+  }
+
+  /** Reads every record once the writes made so far have landed. */
+  function listRecords(): Promise<VideoRecord[]> {
+    return writes.then(() => store.list());
+  }
+
+  /** Reads the Library from the Store. Keeps showing what it has meanwhile, so the list doesn't flicker. */
+  function refreshLibrary() {
+    if (!panelOpen) return;
+    const token = ++libraryToken;
+    listRecords().then(
+      (records) => {
+        if (token === libraryToken) library = { state: 'ready', records };
+      },
+      () => {
+        if (token === libraryToken) library = { state: 'failed' };
+      },
+    );
+  }
+
+  function openPanel() {
+    panelOpen = true;
+    library = { state: 'loading' };
+    refreshLibrary();
+  }
+
+  function closePanel() {
+    panelOpen = false;
+    library = null;
+    libraryToken++;
+  }
+
+  function libraryView(): LibraryView | null {
+    if (library?.state !== 'ready') return library;
+    return { state: 'ready', entries: libraryEntries(library.records, { now: clock.now(), currentVideoId: videoId }) };
+  }
+
   /**
    * `freshTitle` re-reads the title from the page. Skip it when the page may not have caught up
    * with the address yet (just after navigating), keeping the title already saved.
    */
   function saveRecord({ freshTitle }: { freshTitle: boolean }) {
     if (!videoId) return;
-    hasRecord = true;
     if (freshTitle) savedTitle = readTitle?.() ?? savedTitle;
-    store
-      .save({
-        videoId,
-        address,
-        title: savedTitle,
-        lastOpened: clock.now(),
-        markers,
-        loops,
-      })
-      .catch(() => showPopup("Could not save this Video's Markers and Loops"));
+    // A Video with nothing left leaves the Library: its record goes, not just its Markers and Loops.
+    const empty = markers.length === 0 && loops.length === 0;
+    hasRecord = !empty;
+    const forVideoId = videoId;
+    const record = { videoId, address, title: savedTitle, lastOpened: clock.now(), markers, loops };
+    write(() => (empty ? store.remove(forVideoId) : store.save(record)))
+      .catch(() => showPopup("Could not save this Video's Markers and Loops"))
+      .finally(refreshLibrary);
   }
 
   /** Forgets the current Video's Markers and Loops and abandons any load in flight. */
@@ -481,7 +538,7 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
         if (!on) {
           resetSpeed(player);
           gapSeconds = 0;
-          panelOpen = false;
+          closePanel();
           unloadSaved();
         } else {
           void loadSaved();
@@ -489,7 +546,7 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
         return { handled: true };
       }
       if (on && key.toLowerCase() === 'p') {
-        if (!repeat) panelOpen = !panelOpen;
+        if (!repeat) (panelOpen ? closePanel : openPanel)();
         return { handled: true };
       }
       if (on && player && key === ' ') {
@@ -569,6 +626,17 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
     panelCommand(command) {
       if (on) withSaved((target) => applyPanelCommand(target, command));
     },
+    async exportLibrary(save) {
+      if (!on) return;
+      try {
+        const records = await listRecords();
+        if (records.length === 0) return showPopup('Nothing to export yet');
+        await save(exportFile(records, clock.now()));
+        showPopup(`Exported ${pluralize(records.length, 'Video')}`);
+      } catch {
+        showPopup('Could not export the Library');
+      }
+    },
     tick() {
       expirePopup();
       const loop = activeLoop();
@@ -581,6 +649,7 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
         : null,
       popup: popup?.message ?? null,
       panel: on && panelOpen ? panelView() : null,
+      library: on && panelOpen ? libraryView() : null,
       videoId,
     }),
   };
