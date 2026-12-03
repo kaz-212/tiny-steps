@@ -27,7 +27,9 @@ export type PanelCommand =
   /** Jump to a Marker. */
   | { type: 'jump'; id: string }
   /** Make a Loop the Active Loop. */
-  | { type: 'activate'; id: string };
+  | { type: 'activate'; id: string }
+  /** Take a Video out of the Library for good, with every Marker and Loop saved for it. Works whether or not that Video is on the page. */
+  | { type: 'removeVideo'; videoId: string };
 
 /** What the panel lists for the current Video. Times are already formatted. */
 export interface PanelView {
@@ -100,7 +102,10 @@ export interface PracticeController {
    * saved Markers and Loops have loaded. While it is off, nothing is loaded and it resolves at once.
    */
   videoChanged(video: VideoOnPage | null): Promise<void>;
-  /** Applies a change from the panel. Ignored while the tool is off. */
+  /**
+   * Applies a change from the panel. Ignored while the tool is off. Removing a Video from the Library
+   * also works with no Video on the page, or before the page's Video has loaded.
+   */
   panelCommand(command: PanelCommand): void;
   /**
    * Writes every record in the Store, Markers and Loops included, into a file and hands it to `save`
@@ -393,6 +398,23 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
       .finally(refreshLibrary);
   }
 
+  /**
+   * Takes a Video out of the Library: its record goes from the Store, Markers and Loops with it. If it
+   * is the Video on the page, what the tool holds for it goes too, so nothing saves it back.
+   */
+  function removeVideo(removedId: string) {
+    if (removedId === videoId) {
+      unloadSaved();
+      // Nothing is saved for it now, so it is as good as loaded: a new Marker starts it afresh.
+      savedState = 'loaded';
+    }
+    // The row goes at once; the refresh below puts it back if the Store could not remove it.
+    if (library?.state === 'ready') library = { state: 'ready', records: library.records.filter((record) => record.videoId !== removedId) };
+    write(() => store.remove(removedId))
+      .catch(() => showPopup('Could not remove the Video from the Library'))
+      .finally(refreshLibrary);
+  }
+
   /** Forgets the current Video's Markers and Loops and abandons any load in flight. */
   function unloadSaved() {
     loadToken++;
@@ -585,7 +607,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
     showPopup(`${loop.name} on`);
   }
 
-  function applyPanelCommand(player: Player, command: PanelCommand) {
+  function applyPanelCommand(player: Player, command: Exclude<PanelCommand, { type: 'removeVideo' }>) {
     if (command.type === 'rename') return renameItem(command.item, command.id, command.name);
     if (command.type === 'delete') return deleteItem(command.item, command.id);
     if (command.type === 'activate') return activateLoop(player, command.id);
@@ -790,7 +812,9 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
       return Promise.resolve();
     },
     panelCommand(command) {
-      if (on) withSaved((target) => applyPanelCommand(target, command));
+      if (!on) return;
+      if (command.type === 'removeVideo') removeVideo(command.videoId);
+      else withSaved((target) => applyPanelCommand(target, command));
     },
     async exportLibrary(save) {
       if (!on) return;

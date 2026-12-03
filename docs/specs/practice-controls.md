@@ -107,6 +107,7 @@ The existing tools don't fit. The best-known extension charges for the feature I
 55. As a musician, I want to click a Library entry to open that Video, so that I can get back to a piece in one click.
 56. As a musician, I want a Video removed from the Library once its last Marker and Loop are deleted, so that the Library only holds Videos I'm actually working on.
 57. As a musician, I want to export my whole Library, Markers and Loops included, to a file, so that I have a backup if I remove the extension or switch laptops.
+87. As a musician, I want to remove a Video from the Library, with all its Markers and Loops, so that a Video I'm done with, or added by mistake, doesn't stay in my list. Because it can't be undone, it asks me to click a second time.
 
 ### Site specifics
 
@@ -165,7 +166,7 @@ The existing tools don't fit. The best-known extension charges for the feature I
   - **Practice Controller** (the core, and the only automated test seam). A plain TypeScript module with no DOM or Chrome APIs. Its inputs are:
     - a key press (key and Shift state),
     - "the Video changed" (address plus a Player handle, or none),
-    - a panel command (rename, delete, jump to Marker *n*, activate Loop *n*, open a Library entry, export),
+    - a panel command (rename, delete, jump to Marker *n*, activate Loop *n*, open a Library entry, remove a Library entry, export),
     - a time tick.
 
     It holds all the rules: on/off, keymap, Markers (sorted by time, auto-naming with the next unused number), Loops (Pre-roll, edge clamping, at most one Active Loop, switching off when the playhead moves past the end), Gap timing, Speed limits and resets, Nudge clamping, and Video recognition. It talks to the outside through three ports:
@@ -250,7 +251,7 @@ The existing tools don't fit. The best-known extension charges for the feature I
   - Markers ordered by time and mapped to `1`–`9`;
   - auto-names after a delete;
   - recognising the same Video across every supported address form, and that a Video with Markers in the Store reappears on revisit;
-  - Library entry and removal;
+  - Library entry and removal (a Video emptied, or removed from the Library whether or not it is on the page: its record goes and nothing is saved back);
   - export contents;
   - the Practice Bar's view state (length, moment, Markers with numbers, Loops with the active one);
   - scrubbing: clamping, and switching the Active Loop off past its end;
@@ -282,7 +283,7 @@ The existing tools don't fit. The best-known extension charges for the feature I
 - **Defaults chosen while writing this spec,** not discussed explicitly:
   - Speed resets to 100% on Video change and on switch-off;
   - moving past the end switches the Active Loop off;
-  - a Video leaves the Library when it's emptied;
+  - a Video leaves the Library when it's emptied, or when I remove it from the Library (the panel asks for a second click first);
   - Shorts, embed and `/reels/` addresses count as the same Video.
 - **Layout prototype:** a throwaway layout prototype (three variants: overlay, side panel, keyboard-only) exists locally and isn't committed yet. It settled the "keyboard-only + `P` panel" decision.
 - **Vocabulary:** see `CONTEXT.md` (Video, Library, Marker, Loop, Active Loop, Gap, Pre-roll, Speed, Nudge, Practice Bar, Legend).

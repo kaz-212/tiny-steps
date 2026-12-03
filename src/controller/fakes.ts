@@ -44,6 +44,8 @@ export class FakeStore implements Store {
   lists = 0;
   /** Makes `list` fail, as a broken Store would. */
   failList = false;
+  /** Makes `remove` fail, as a broken Store would. */
+  failRemove = false;
   /** When true, saves and removes wait in `heldWrites` until the test lets them through, as a slow Store would. */
   holdWrites = false;
   heldWrites: (() => void)[] = [];
@@ -60,6 +62,7 @@ export class FakeStore implements Store {
     return this.write(() => this.records.set(record.videoId, record));
   }
   remove(videoId: string) {
+    if (this.failRemove) return Promise.reject(new Error('Store unavailable'));
     return this.write(() => this.records.delete(videoId));
   }
   async list() {
