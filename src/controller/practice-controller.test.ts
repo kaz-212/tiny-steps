@@ -519,7 +519,7 @@ describe('Practice Controller', () => {
       expect(recordFor('youtube:abcdefghijk')?.markers).toMatchObject([{ name: 'Marker 1', moment: 7 }]);
     });
 
-    it('names the next Marker with the next unused number', async () => {
+    it('names the next Marker one more than the highest auto-numbered one, leaving gaps alone', async () => {
       const markers = [
         { id: 'a', name: 'Marker 1', moment: 5 },
         { id: 'b', name: 'bar 9 fill', moment: 9 },
@@ -536,9 +536,9 @@ describe('Practice Controller', () => {
       after.controller.keyPress({ key: '`', shift: false });
 
       after.controller.keyPress({ key: 'm', shift: false });
-      expect(after.controller.view().popup).toBe('Marker 2 added at 0:00.0');
-      after.controller.keyPress({ key: 'm', shift: false });
       expect(after.controller.view().popup).toBe('Marker 4 added at 0:00.0');
+      after.controller.keyPress({ key: 'm', shift: false });
+      expect(after.controller.view().popup).toBe('Marker 5 added at 0:00.0');
     });
 
     it('keeps the saved Markers when one is added after a revisit', async () => {

@@ -67,12 +67,10 @@ function speedLabel(speed: number): string {
   return `${Math.round(speed * 100)}%`;
 }
 
-/** "Marker N" for the smallest N not already taken by an auto-named Marker. */
+/** "Marker N", one more than the highest N among the auto-named Markers, so numbers aren't reused. */
 function nextMarkerName(markers: Marker[]): string {
-  const taken = new Set(markers.map((marker) => Number(MARKER_NAME.exec(marker.name)?.[1])));
-  let number = 1;
-  while (taken.has(number)) number++;
-  return `Marker ${number}`;
+  const numbers = markers.map((marker) => Number(MARKER_NAME.exec(marker.name)?.[1] ?? 0));
+  return `Marker ${Math.max(0, ...numbers) + 1}`;
 }
 
 /** Round off float noise (4.3 + 0.1) so moments stay tidy. */
