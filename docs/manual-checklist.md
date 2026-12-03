@@ -20,6 +20,19 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 - [ ] Press `m`. YouTube still mutes (the tool doesn't use `m` yet, so it is left for the site).
 - [ ] Press `` ` `` again. The badge disappears and YouTube's own keys work again.
 
+### Speed
+- [ ] With the tool on, the badge shows `100%`. Press `-`: Speed drops 5% (badge `95%`, pop-up "Speed 95%"). Press `=`: it rises 5%.
+- [ ] Hold `-` down. Speed stops at 25%. Hold `=` down: it stops at 150%. YouTube's own speed keys don't also fire.
+- [ ] At 50% Speed the pitch of the notes is the same as at 100% (only slower).
+- [ ] Set Speed to something other than 100%, then click another Video. Speed is back at 100% on the new Video.
+- [ ] Set Speed to something other than 100%, then press `` ` `` to switch off. The Video is back at normal speed.
+
+### Nudge
+- [ ] Press `a` / `s`: the Video moves back / forward 0.1s (badge moment changes by a tenth). Works playing and paused.
+- [ ] Press `z` / `x`: back / forward 1s. With `Shift`: 5s.
+- [ ] Near the start (e.g. 0:03), `Shift+Z` stops at 0:00. Near the end, `Shift+X` stops at the end of the Video.
+- [ ] YouTube's own keys for these (`s`, `x`, etc.) don't also fire while the tool is on.
+
 ### Typing in text fields
 - [ ] Switch on, click the search box (or a comment box) and type `` ` `` and spaces. They are typed as normal and the tool doesn't react.
 

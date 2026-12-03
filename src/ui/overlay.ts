@@ -8,6 +8,7 @@ const STYLE = `
            background: rgba(0, 0, 0, 0.65); border: 1px solid rgba(255, 255, 255, 0.2);
            font-variant-numeric: tabular-nums; white-space: nowrap; }
   .badge b { color: #f59e0b; margin-right: 6px; }
+  .badge .speed { margin-left: 8px; opacity: 0.85; }
   .popup { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%);
            padding: 8px 14px; border-radius: 8px; background: rgba(0, 0, 0, 0.8);
            font-size: 15px; white-space: nowrap; }
@@ -26,13 +27,14 @@ export function createOverlay(): Overlay {
   shadow.innerHTML = `
     <style>${STYLE}</style>
     <div class="layer">
-      <div class="badge" hidden><b>Tiny Steps</b><span class="moment"></span></div>
+      <div class="badge" hidden><b>Tiny Steps</b><span class="moment"></span><span class="speed"></span></div>
       <div class="popup" hidden></div>
     </div>`;
 
   const layer = shadow.querySelector<HTMLElement>('.layer')!;
   const badge = shadow.querySelector<HTMLElement>('.badge')!;
   const moment = shadow.querySelector<HTMLElement>('.moment')!;
+  const speed = shadow.querySelector<HTMLElement>('.speed')!;
   const popup = shadow.querySelector<HTMLElement>('.popup')!;
 
   // Fullscreen shows only the fullscreen element's subtree, so move the overlay inside it.
@@ -54,6 +56,7 @@ export function createOverlay(): Overlay {
 
       badge.hidden = !view.badge;
       moment.textContent = view.badge?.moment ?? 'no Video';
+      speed.textContent = view.badge?.speed ?? '';
       popup.hidden = view.popup === null;
       popup.textContent = view.popup ?? '';
     },
