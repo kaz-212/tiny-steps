@@ -75,6 +75,37 @@ describe('Practice Controller', () => {
       expect(controller.view().badge).toBeNull();
       expect(controller.keyPress({ key: ' ', shift: false })).toEqual({ handled: false });
     });
+
+    it('can resume after opening a Video from the Library: on, with the Video\'s Markers loaded and the panel open', async () => {
+      store.records.set('youtube:dQw4w9WgXcQ', {
+        videoId: 'youtube:dQw4w9WgXcQ',
+        address: YOUTUBE_VIDEO,
+        title: null,
+        lastOpened: 0,
+        markers: [{ id: 'a', name: 'Intro', moment: 12 }],
+        loops: [],
+      });
+      const resumed = createPracticeController({ store, clock, resumeFromLibrary: true });
+
+      await resumed.videoChanged({ address: YOUTUBE_VIDEO, player });
+
+      await settle();
+      expect(resumed.view().badge).not.toBeNull();
+      expect(resumed.view().panel?.markers).toEqual([expect.objectContaining({ name: 'Intro' })]);
+      expect(resumed.view().library).toMatchObject({ state: 'ready', entries: [{ videoId: 'youtube:dQw4w9WgXcQ', current: true }] });
+      player.moment = 0;
+      resumed.keyPress({ key: '1', shift: false });
+      expect(player.moment).toBe(12);
+    });
+
+    it('switches off from a backtick after resuming, closing the panel', () => {
+      const resumed = createPracticeController({ store, clock, resumeFromLibrary: true });
+
+      resumed.keyPress({ key: '`', shift: false });
+
+      expect(resumed.view().badge).toBeNull();
+      expect(resumed.view().panel).toBeNull();
+    });
   });
 
   describe('play and pause with Space', () => {

@@ -1,5 +1,6 @@
 import { createChromeStore } from '../adapters/chrome-store';
 import { listenForKeys } from '../adapters/key-listener';
+import { markResume, takeResume } from '../adapters/resume-flag';
 import { watchYouTubeVideo, type ActiveVideo } from '../adapters/youtube-finder';
 import { createPracticeController } from '../controller/practice-controller';
 import { createOverlay, downloadFile } from '../ui/overlay';
@@ -11,7 +12,12 @@ export default defineContentScript({
   matches: ['*://*.youtube.com/*'],
   runAt: 'document_start',
   main() {
-    const controller = createPracticeController({ store: createChromeStore(), clock: { now: () => Date.now() } });
+    const controller = createPracticeController({
+      store: createChromeStore(),
+      clock: { now: () => Date.now() },
+      // Opening a Video from the Library reloads the page; carry the tool and the panel across that one load.
+      resumeFromLibrary: takeResume(),
+    });
     let active: ActiveVideo | null = null;
     let overlay: ReturnType<typeof createOverlay> | null = null;
 
@@ -37,6 +43,7 @@ export default defineContentScript({
           render();
         },
         () => void controller.exportLibrary(downloadFile).then(render),
+        markResume,
       );
       setInterval(() => {
         controller.tick();
