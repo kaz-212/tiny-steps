@@ -60,6 +60,14 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 - [ ] Switch the tool off with a Loop active: playback no longer loops, and `[`, `]`, `,`, `.`, `L`, `R` go back to YouTube.
 - [ ] Extension storage: the Video's record has a `loops` list with each Loop's ID, name, start and end.
 
+### Gap
+- [ ] With a Loop active, press `g`: a pop-up says "Gap 1s" and the badge shows "Gap 1s". Keep pressing: 2s, 3s, then "Gap off" and the badge's Gap goes away. Holding `g` cycles only once. YouTube's own `g` doesn't also fire.
+- [ ] Set a 2s Gap. The Loop plays to its end, the Video pauses in silence (the badge counts down "Gap 2s: 1.8s left…"), then it restarts from the Loop's start by itself, and this repeats every time.
+- [ ] During a Gap, press `Space`: the countdown stops, the Video stays paused (back at the Loop's start), and it doesn't restart by itself. `Space` again plays the Loop from its start.
+- [ ] During a Gap, press `L` (Loop off), `R`, or a Nudge: the Gap is cancelled and the Video stays paused where it is.
+- [ ] A Loop that ends at the very end of the Video also waits out the Gap, then restarts.
+- [ ] Set a Gap, then click another Video: the badge still shows the Gap. Switch the tool off and on: the Gap is back to none. Reload the tab: no Gap.
+
 ### Typing in text fields
 - [ ] Switch on, click the search box (or a comment box) and type `` ` `` and spaces. They are typed as normal and the tool doesn't react.
 

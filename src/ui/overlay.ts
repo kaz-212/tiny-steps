@@ -8,8 +8,8 @@ const STYLE = `
            background: rgba(0, 0, 0, 0.65); border: 1px solid rgba(255, 255, 255, 0.2);
            font-variant-numeric: tabular-nums; white-space: nowrap; }
   .badge b { color: #f59e0b; margin-right: 6px; }
-  .badge .speed, .badge .loop { margin-left: 8px; opacity: 0.85; }
-  .badge .loop { color: #f59e0b; opacity: 1; }
+  .badge .speed, .badge .loop, .badge .gap { margin-left: 8px; opacity: 0.85; }
+  .badge .loop, .badge .gap { color: #f59e0b; opacity: 1; }
   .popup { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%);
            padding: 8px 14px; border-radius: 8px; background: rgba(0, 0, 0, 0.8);
            font-size: 15px; white-space: nowrap; }
@@ -28,7 +28,7 @@ export function createOverlay(): Overlay {
   shadow.innerHTML = `
     <style>${STYLE}</style>
     <div class="layer">
-      <div class="badge" hidden><b>Tiny Steps</b><span class="moment"></span><span class="speed"></span><span class="loop"></span></div>
+      <div class="badge" hidden><b>Tiny Steps</b><span class="moment"></span><span class="speed"></span><span class="loop"></span><span class="gap"></span></div>
       <div class="popup" hidden></div>
     </div>`;
 
@@ -37,6 +37,7 @@ export function createOverlay(): Overlay {
   const moment = shadow.querySelector<HTMLElement>('.moment')!;
   const speed = shadow.querySelector<HTMLElement>('.speed')!;
   const loop = shadow.querySelector<HTMLElement>('.loop')!;
+  const gap = shadow.querySelector<HTMLElement>('.gap')!;
   const popup = shadow.querySelector<HTMLElement>('.popup')!;
 
   // Fullscreen shows only the fullscreen element's subtree, so move the overlay inside it.
@@ -60,6 +61,7 @@ export function createOverlay(): Overlay {
       moment.textContent = view.badge?.moment ?? 'no Video';
       speed.textContent = view.badge?.speed ?? '';
       loop.textContent = view.badge?.loop ?? '';
+      gap.textContent = view.badge?.gap ?? '';
       popup.hidden = view.popup === null;
       popup.textContent = view.popup ?? '';
     },
