@@ -1165,9 +1165,9 @@ describe('Practice Controller', () => {
     const press = (key: string) => controller.keyPress({ key, shift: false });
     const recordFor = (videoId: string) => store.records.get(videoId);
     // The finder starts with the tool and reports the Video straight away.
-    const switchOn = async () => {
+    const switchOn = async (address = YOUTUBE_VIDEO) => {
       press('`');
-      await controller.videoChanged({ address: YOUTUBE_VIDEO, player });
+      await controller.videoChanged({ address, player });
       await settle();
     };
 
@@ -1248,7 +1248,8 @@ describe('Practice Controller', () => {
 
       press('[');
       press('`');
-      await switchOn();
+      // Back on at the Video it was marked on, so only switching off can have dropped the [.
+      await switchOn(OTHER_VIDEO);
       press(']');
       expect(controller.view().popup).toBe('Press [ first to mark where the Loop starts');
     });
