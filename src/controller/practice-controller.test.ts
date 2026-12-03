@@ -21,9 +21,9 @@ describe('Practice Controller', () => {
     await controller.videoChanged({ address: YOUTUBE_VIDEO, player });
   });
 
-  /** Marks a Loop from `from` to `to`: `[` at 0.2s after `from` (so Pre-roll lands the start on it), `]` at `to`. */
+  /** Marks a Loop from `from` to `to`: `[` at 0.05s after `from` (so Pre-roll lands the start on it), `]` at `to`. */
   const makeLoop = (from: number, to: number) => {
-    player.moment = from + 0.2;
+    player.moment = from + 0.05;
     controller.keyPress({ key: '[', shift: false });
     player.moment = to;
     controller.keyPress({ key: ']', shift: false });
@@ -785,14 +785,14 @@ describe('Practice Controller', () => {
     });
 
     it('makes an Active Loop with Pre-roll that starts from its beginning and repeats', () => {
-      player.moment = 4.3;
+      player.moment = 4.35;
       expect(press('[')).toEqual({ handled: true });
       player.moment = 6;
       expect(press(']')).toEqual({ handled: true });
 
-      expect(player.moment).toBe(4.1);
-      expect(controller.view().badge?.loop).toBe('Loop 1 0:04.1–0:06.0');
-      expect(controller.view().popup).toBe('Loop 1 made: 0:04.1–0:06.0');
+      expect(player.moment).toBe(4.3);
+      expect(controller.view().badge?.loop).toBe('Loop 1 0:04.3–0:06.0');
+      expect(controller.view().popup).toBe('Loop 1 made: 0:04.3–0:06.0');
 
       player.moment = 5.9;
       controller.tick();
@@ -800,12 +800,12 @@ describe('Practice Controller', () => {
 
       player.moment = 6;
       controller.tick();
-      expect(player.moment).toBe(4.1);
+      expect(player.moment).toBe(4.3);
     });
 
     it('keeps repeating a Loop that ends at the very end of the Video, where playback has stopped', () => {
       player.length = 10;
-      player.moment = 7.8;
+      player.moment = 7.65;
       press('[');
       player.moment = 10;
       press(']');
@@ -833,7 +833,7 @@ describe('Practice Controller', () => {
     });
 
     it('never moves the start before 0:00', () => {
-      player.moment = 0.15;
+      player.moment = 0.03;
       press('[');
       player.moment = 3;
       press(']');
@@ -853,7 +853,7 @@ describe('Practice Controller', () => {
     });
 
     it('refuses ] at or before the moment [ was pressed, keeping the start so ] can be tried again', () => {
-      player.moment = 5;
+      player.moment = 5.05;
       press('[');
       player.moment = 4.5;
       press(']');
@@ -863,11 +863,11 @@ describe('Practice Controller', () => {
 
       player.moment = 7;
       press(']');
-      expect(controller.view().badge?.loop).toBe('Loop 1 0:04.8–0:07.0');
+      expect(controller.view().badge?.loop).toBe('Loop 1 0:05.0–0:07.0');
     });
 
     it('uses a fresh [ for the next Loop, not the previous one', () => {
-      player.moment = 5;
+      player.moment = 5.05;
       press('[');
       player.moment = 7;
       press(']');
@@ -875,7 +875,7 @@ describe('Practice Controller', () => {
       press(']');
 
       expect(controller.view().popup).toBe('Press [ first to mark where the Loop starts');
-      expect(controller.view().badge?.loop).toBe('Loop 1 0:04.8–0:07.0');
+      expect(controller.view().badge?.loop).toBe('Loop 1 0:05.0–0:07.0');
     });
   });
 
@@ -1207,12 +1207,12 @@ describe('Practice Controller', () => {
       makeLoop(10, 12);
 
       const after = await reload();
-      after.player.moment = 2;
+      after.player.moment = 2.05;
       after.press('[');
       after.player.moment = 3;
       after.press(']');
 
-      expect(after.controller.view().badge?.loop).toBe('Loop 3 0:01.8–0:03.0');
+      expect(after.controller.view().badge?.loop).toBe('Loop 3 0:02.0–0:03.0');
     });
 
     it('keeps the saved Markers and Loops when the other kind is added, in either order', async () => {

@@ -45,9 +45,9 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 - [ ] In `chrome://extensions`, open the extension's service worker/DevTools Application → Storage → Extension storage (or `chrome.storage.local.get()` in the console): the Video's record has its ID, address, title, last-opened time and Markers.
 
 ### Loops
-- [ ] Play, press `[` at a phrase start, then `]` at its end. A pop-up says "Loop 1 made: …", the badge shows "Loop 1" with its start and end, and the Video jumps to the start (a little before where you pressed `[`, because of the 0.2s Pre-roll) and repeats the phrase. YouTube's own `[`/`]` and `,`/`.` (frame step) don't also fire.
+- [ ] Play, press `[` at a phrase start, then `]` at its end. A pop-up says "Loop 1 made: …", the badge shows "Loop 1" with its start and end, and the Video jumps to the start (a hair before where you pressed `[`, because of the 0.05s Pre-roll; it should feel on the beat) and repeats the phrase. YouTube's own `[`/`]` and `,`/`.` (frame step) don't also fire.
 - [ ] At full Speed the Loop turns back right at its end: no extra note is audible after the last one.
-- [ ] Press `[` within 0.2s of the start of the Video: the Loop starts at 0:00.0.
+- [ ] Press `[` within 0.05s of the start of the Video: the Loop starts at 0:00.0.
 - [ ] Press `]` with no `[` first, or before the moment you pressed `[`: a pop-up refuses it and no Loop is made. Pressing `]` again later still works with the same `[`.
 - [ ] Trim: `,` / `.` move the start earlier / later by 0.1s, `<` / `>` (with `Shift`) move the end. The badge and pop-up show the new edges, and holding a key keeps trimming. The start can't pass 0:00, the end can't pass the end of the Video, and the start never reaches the end.
 - [ ] `L` switches the Loop off (the badge's Loop goes away and the Video plays on past the end); `L` again switches it back on. Holding `L` doesn't flicker it.

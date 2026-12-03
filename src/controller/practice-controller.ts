@@ -57,7 +57,7 @@ const NUDGES: Record<string, (shift: boolean) => number> = {
   x: (shift) => (shift ? 5 : 1),
 };
 const MARKER_JUMP_KEYS = /^[1-9]$/;
-const PRE_ROLL = 0.2;
+const PRE_ROLL = 0.05;
 const LOOP_TRIM = 0.1;
 /** Which edge of the Active Loop a trim key moves, and by how much. */
 type LoopEdge = 'start' | 'end';

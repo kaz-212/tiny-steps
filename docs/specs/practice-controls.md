@@ -63,7 +63,7 @@ The existing tools don't fit. The best-known extension charges for the feature I
 ### Loops
 
 25. As a musician, I want to press `[` at the start of a phrase and `]` at its end to make a Loop, so that I can loop a lick while it plays.
-26. As a musician, I want a new Loop's start moved 0.2s earlier (Pre-roll), so that my reaction time doesn't cut off the first note.
+26. As a musician, I want a new Loop's start moved 0.05s earlier (Pre-roll), so that my reaction time doesn't cut off the first note.
 27. As a musician, I want Pre-roll never to move a Loop's start before 0:00, so that Loops near the beginning still work.
 28. As a musician, I want `]` without a prior `[`, or with an end before the start, to be refused with a pop-up, so that I never get a broken Loop.
 29. As a musician, I want a newly made Loop to become the Active Loop and start from its beginning, so that I hear the result immediately.
@@ -152,7 +152,7 @@ The existing tools don't fit. The best-known extension charges for the feature I
   | `Space` | play / pause (also cancels a running Gap) |
   | `M` | add Marker here |
   | `1`–`9` | jump to Marker 1–9 (in time order) |
-  | `[` / `]` | set Loop start / end (start gets 0.2s Pre-roll) |
+  | `[` / `]` | set Loop start / end (start gets 0.05s Pre-roll) |
   | `L` | Active Loop off, or the most recent Loop back on |
   | `R` | back to start of Active Loop |
   | `,` / `.` | move the Active Loop's start −0.1s / +0.1s |
@@ -172,7 +172,7 @@ The existing tools don't fit. The best-known extension charges for the feature I
   - what the fake Store holds;
   - the view state (badge, pop-up, panel lists).
 
-  Tests must never reach into the controller's internals. A good test reads like a practice session. For example: "turn on, play to 4.3s, press `[`, play to 6.0s, press `]` → the Active Loop runs 4.1–6.0, and when the Player reaches 6.0 it jumps back to 4.1."
+  Tests must never reach into the controller's internals. A good test reads like a practice session. For example: "turn on, play to 4.35s, press `[`, play to 6.0s, press `]` → the Active Loop runs 4.3–6.0, and when the Player reaches 6.0 it jumps back to 4.3."
 - **Behaviours the tests must cover:**
   - keys do nothing while the tool is off;
   - the tool stays on across Video changes;
