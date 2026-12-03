@@ -40,6 +40,10 @@ export function runTool(watchVideo: WatchVideo, layout: OverlayLayout) {
         controller.panelCommand(command);
         render();
       },
+      (moment) => {
+        controller.scrubTo(moment);
+        render();
+      },
       () => void controller.exportLibrary(downloadFile).then(render),
       markResume,
       layout,
