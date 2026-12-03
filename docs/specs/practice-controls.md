@@ -10,7 +10,7 @@ The existing tools don't fit. The best-known extension charges for the feature I
 
 **Tiny Steps** is a small personal Chrome extension. It controls the Video already playing on YouTube or Instagram, on the live page, without downloading anything (see ADR 0001).
 
-- **On only when I ask.** It is off by default. Pressing `` ` `` switches it on for that tab. It stays on as I move from Video to Video in the tab, until I press `` ` `` again or reload.
+- **On only when I ask.** It is off by default. Pressing `` ` `` switches it on for that tab. It stays on as I move from Video to Video in the tab, until I press `` ` `` again or reload (Opening a Video from the Library reloads the page, but the tool stays on, and the panel stays open, across that one load.)
 - **While it's on, I work from the keyboard:**
   - change **Speed** without changing pitch;
   - **Nudge** backward and forward in small steps;

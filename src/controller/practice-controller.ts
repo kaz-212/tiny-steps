@@ -80,6 +80,11 @@ export interface PracticeController {
 export interface PracticeControllerDeps {
   store: Store;
   clock: Clock;
+  /**
+   * Start as the musician left things when they opened a Video from the Library: the tool on and
+   * the panel open. Off and closed if omitted.
+   */
+  resumeFromLibrary?: boolean;
 }
 
 const POPUP_MS = 2000;
@@ -128,8 +133,8 @@ function roundMoment(moment: number): number {
   return Math.round(moment * 1000) / 1000;
 }
 
-export function createPracticeController({ store, clock }: PracticeControllerDeps): PracticeController {
-  let on = false;
+export function createPracticeController({ store, clock, resumeFromLibrary = false }: PracticeControllerDeps): PracticeController {
+  let on = resumeFromLibrary;
   let player: Player | null = null;
   let videoId: string | null = null;
   let address = '';
@@ -528,6 +533,8 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
     player.jumpTo(moment);
     if (loopNote) showPopup(loopNote);
   }
+
+  if (resumeFromLibrary) openPanel();
 
   return {
     keyPress({ key, shift, repeat }) {

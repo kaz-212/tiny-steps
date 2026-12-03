@@ -74,6 +74,8 @@ export interface Overlay {
 export function createOverlay(
   onCommand: (command: PanelCommand) => void,
   onExport: () => void,
+  /** Called when a Library entry is clicked to open it in this tab, which reloads the page. */
+  onOpenEntry: () => void,
 ): Overlay {
   const host = document.createElement('tiny-steps-overlay');
   const shadow = host.attachShadow({ mode: 'open' });
@@ -202,6 +204,10 @@ export function createOverlay(
     link.className = entry.current ? 'entry current' : 'entry';
     link.href = entry.address;
     link.title = 'Open this Video';
+    link.addEventListener('click', (event) => {
+      // Only a plain click loads the Video in this tab; the rest open another tab or window.
+      if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) onOpenEntry();
+    });
     const title = document.createElement('span');
     title.className = 'title';
     title.textContent = entry.title;
