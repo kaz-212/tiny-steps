@@ -22,7 +22,16 @@ export interface Marker {
   moment: number;
 }
 
-/** Everything saved for one Video. Loops and the Library are filled in by later tickets. */
+/** A named section of a Video that repeats while it is the Active Loop. */
+export interface Loop {
+  id: string;
+  name: string;
+  /** Seconds from the start of the Video. Always before `end`. */
+  start: number;
+  end: number;
+}
+
+/** Everything saved for one Video. The Library is filled in by a later ticket. */
 export interface VideoRecord {
   videoId: string;
   /** The address the Video was last opened at. */
@@ -32,6 +41,7 @@ export interface VideoRecord {
   /** When the Video was last opened, in milliseconds (Clock time). */
   lastOpened: number;
   markers: Marker[];
+  loops: Loop[];
 }
 
 /** Persistence for per-Video records. Implemented by the Store adapter. */

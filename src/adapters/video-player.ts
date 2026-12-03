@@ -18,7 +18,10 @@ export function createVideoPlayer(video: HTMLVideoElement): Player {
     },
     pause: () => video.pause(),
     jumpTo(moment) {
+      // A Video that has played to its very end stops there; a Loop ending at the end must restart it.
+      const wasEnded = video.ended;
       video.currentTime = moment;
+      if (wasEnded) void video.play().catch(() => {});
     },
   };
 }

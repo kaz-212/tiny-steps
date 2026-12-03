@@ -44,6 +44,22 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 - [ ] Switch the tool off: `m` and `1`–`9` go back to YouTube (mute, jump to 10%…).
 - [ ] In `chrome://extensions`, open the extension's service worker/DevTools Application → Storage → Extension storage (or `chrome.storage.local.get()` in the console): the Video's record has its ID, address, title, last-opened time and Markers.
 
+### Loops
+- [ ] Play, press `[` at a phrase start, then `]` at its end. A pop-up says "Loop 1 made: …", the badge shows "Loop 1" with its start and end, and the Video jumps to the start (a little before where you pressed `[`, because of the 0.2s Pre-roll) and repeats the phrase. YouTube's own `[`/`]` and `,`/`.` (frame step) don't also fire.
+- [ ] At full Speed the Loop turns back right at its end: no extra note is audible after the last one.
+- [ ] Press `[` within 0.2s of the start of the Video: the Loop starts at 0:00.0.
+- [ ] Press `]` with no `[` first, or before the moment you pressed `[`: a pop-up refuses it and no Loop is made. Pressing `]` again later still works with the same `[`.
+- [ ] Trim: `,` / `.` move the start earlier / later by 0.1s, `<` / `>` (with `Shift`) move the end. The badge and pop-up show the new edges, and holding a key keeps trimming. The start can't pass 0:00, the end can't pass the end of the Video, and the start never reaches the end.
+- [ ] `L` switches the Loop off (the badge's Loop goes away and the Video plays on past the end); `L` again switches it back on. Holding `L` doesn't flicker it.
+- [ ] `R` jumps back to the start of the Loop, playing or paused.
+- [ ] Make a second Loop: it becomes the only Active Loop ("Loop 2"). Switch it off, then `L`: Loop 2 comes back.
+- [ ] While a Loop is active, `Shift+X` past its end, or a Marker jump to a later moment, switches the Loop off with a pop-up saying so. A Nudge or jump that stays inside it, or goes before it, leaves it on.
+- [ ] A Loop that ends at the very end of the Video keeps repeating (the Video restarts instead of stopping at the end).
+- [ ] Reload the tab, press `` ` ``: the badge shows no Loop, and `L` brings the most recent Loop back with its trimmed edges.
+- [ ] Open another Video: no Loops ("No Loops yet" on `L`). Go back: its Loops are back.
+- [ ] Switch the tool off with a Loop active: playback no longer loops, and `[`, `]`, `,`, `.`, `L`, `R` go back to YouTube.
+- [ ] Extension storage: the Video's record has a `loops` list with each Loop's ID, name, start and end.
+
 ### Typing in text fields
 - [ ] Switch on, click the search box (or a comment box) and type `` ` `` and spaces. They are typed as normal and the tool doesn't react.
 

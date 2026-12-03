@@ -4,7 +4,8 @@ import { watchYouTubeVideo, type ActiveVideo } from '../adapters/youtube-finder'
 import { createPracticeController } from '../controller/practice-controller';
 import { createOverlay } from '../ui/overlay';
 
-const TICK_MS = 100;
+// Often enough that a Loop turns back close to its end, even at full Speed.
+const TICK_MS = 25;
 
 export default defineContentScript({
   matches: ['*://*.youtube.com/*'],

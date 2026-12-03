@@ -9,7 +9,9 @@ export function createChromeStore(): Store {
     async load(videoId) {
       const key = KEY_PREFIX + videoId;
       const stored = await browser.storage.local.get(key);
-      return stored[key] as VideoRecord | undefined;
+      const record = stored[key] as (Omit<VideoRecord, 'loops'> & { loops?: VideoRecord['loops'] }) | undefined;
+      // Records saved before Loops existed have no `loops`.
+      return record && { ...record, loops: record.loops ?? [] };
     },
     async save(record) {
       await browser.storage.local.set({ [KEY_PREFIX + record.videoId]: record });

@@ -544,6 +544,7 @@ describe('Practice Controller', () => {
           { id: 'b', name: 'bar 9 fill', moment: 9 },
           { id: 'c', name: 'Marker 3', moment: 12 },
         ],
+        loops: [],
       });
       const after = await reload();
       await after.switchOn();
@@ -598,6 +599,7 @@ describe('Practice Controller', () => {
           title: null,
           lastOpened: 0,
           markers: [{ id: 'a', name: 'Marker 1', moment: 5 }],
+          loops: [],
         });
 
         await controller.videoChanged({ address: OTHER_VIDEO, player });
@@ -728,7 +730,7 @@ describe('Practice Controller', () => {
 
       expect(broken.controller.keyPress({ key: 'm', shift: false })).toEqual({ handled: true });
 
-      expect(broken.controller.view().popup).toBe("Could not load this Video's Markers");
+      expect(broken.controller.view().popup).toBe("Could not load this Video's Markers and Loops");
       expect(brokenStore.records.size).toBe(0);
     });
 
@@ -762,7 +764,499 @@ describe('Practice Controller', () => {
       broken.controller.keyPress({ key: 'm', shift: false });
       await settle();
 
-      expect(broken.controller.view().popup).toBe("Could not save this Video's Markers");
+      expect(broken.controller.view().popup).toBe("Could not save this Video's Markers and Loops");
+    });
+  });
+
+  describe('making a Loop with [ and ]', () => {
+    const press = (key: string) => controller.keyPress({ key, shift: false });
+
+    beforeEach(async () => {
+      press('`');
+      await settle();
+    });
+
+    it('makes an Active Loop with Pre-roll that starts from its beginning and repeats', () => {
+      player.moment = 4.3;
+      expect(press('[')).toEqual({ handled: true });
+      player.moment = 6;
+      expect(press(']')).toEqual({ handled: true });
+
+      expect(player.moment).toBe(4.1);
+      expect(controller.view().badge?.loop).toBe('Loop 1 0:04.1–0:06.0');
+      expect(controller.view().popup).toBe('Loop 1 made: 0:04.1–0:06.0');
+
+      player.moment = 5.9;
+      controller.tick();
+      expect(player.moment).toBe(5.9);
+
+      player.moment = 6;
+      controller.tick();
+      expect(player.moment).toBe(4.1);
+    });
+
+    it('never moves the start before 0:00', () => {
+      player.moment = 0.15;
+      press('[');
+      player.moment = 3;
+      press(']');
+
+      expect(controller.view().badge?.loop).toBe('Loop 1 0:00.0–0:03.0');
+      expect(player.moment).toBe(0);
+    });
+
+    it('refuses ] with no [ before it, with a pop-up and no Loop', () => {
+      player.moment = 6;
+
+      expect(press(']')).toEqual({ handled: true });
+
+      expect(controller.view().popup).toBe('Press [ first to mark where the Loop starts');
+      expect(controller.view().badge?.loop).toBeNull();
+      expect(player.moment).toBe(6);
+    });
+
+    it('refuses ] at or before the moment [ was pressed, keeping the start so ] can be tried again', () => {
+      player.moment = 5;
+      press('[');
+      player.moment = 4.5;
+      press(']');
+
+      expect(controller.view().popup).toBe('The end must come after the start (0:05.0)');
+      expect(controller.view().badge?.loop).toBeNull();
+
+      player.moment = 7;
+      press(']');
+      expect(controller.view().badge?.loop).toBe('Loop 1 0:04.8–0:07.0');
+    });
+
+    it('uses a fresh [ for the next Loop, not the previous one', () => {
+      player.moment = 5;
+      press('[');
+      player.moment = 7;
+      press(']');
+      player.moment = 9;
+      press(']');
+
+      expect(controller.view().popup).toBe('Press [ first to mark where the Loop starts');
+      expect(controller.view().badge?.loop).toBe('Loop 1 0:04.8–0:07.0');
+    });
+  });
+
+  describe('trimming the Active Loop with , . < >', () => {
+    const press = (key: string, repeat = false) => controller.keyPress({ key, shift: key === '<' || key === '>', repeat });
+    const makeLoop = (from: number, to: number) => {
+      player.moment = from + 0.2;
+      press('[');
+      player.moment = to;
+      press(']');
+    };
+
+    beforeEach(async () => {
+      press('`');
+      await settle();
+    });
+
+    it('moves the start 0.1s earlier or later, and the end likewise, showing the new edges', () => {
+      makeLoop(4, 6);
+
+      expect(press(',')).toEqual({ handled: true });
+      expect(controller.view().badge?.loop).toBe('Loop 1 0:03.9–0:06.0');
+      expect(controller.view().popup).toBe('Loop 1: 0:03.9–0:06.0');
+
+      press('.');
+      press('.');
+      expect(controller.view().badge?.loop).toBe('Loop 1 0:04.1–0:06.0');
+
+      press('<');
+      expect(controller.view().badge?.loop).toBe('Loop 1 0:04.1–0:05.9');
+      press('>');
+      press('>');
+      expect(controller.view().badge?.loop).toBe('Loop 1 0:04.1–0:06.1');
+    });
+
+    it('keeps going while the key is held down', () => {
+      makeLoop(4, 6);
+
+      for (let i = 0; i < 5; i++) press(',', i > 0);
+
+      expect(controller.view().badge?.loop).toBe('Loop 1 0:03.5–0:06.0');
+    });
+
+    it('does not move the start before 0:00', () => {
+      makeLoop(0.1, 2);
+
+      press(',');
+      press(',');
+
+      expect(controller.view().badge?.loop).toBe('Loop 1 0:00.0–0:02.0');
+    });
+
+    it('does not move the end past the end of the Video', () => {
+      player.length = 10;
+      makeLoop(8, 9.95);
+
+      press('>');
+      press('>');
+
+      expect(controller.view().badge?.loop).toBe('Loop 1 0:08.0–0:10.0');
+    });
+
+    it('keeps the start before the end, from either side', () => {
+      makeLoop(5, 5.5);
+
+      for (let i = 0; i < 20; i++) press('.');
+      expect(controller.view().badge?.loop).toBe('Loop 1 0:05.4–0:05.5');
+
+      for (let i = 0; i < 20; i++) press('<');
+      expect(controller.view().badge?.loop).toBe('Loop 1 0:05.4–0:05.5');
+    });
+
+    it('says so, and moves nothing, when no Loop is active', () => {
+      expect(press(',')).toEqual({ handled: true });
+
+      expect(controller.view().popup).toBe('No Active Loop');
+    });
+
+    it('is left to the site while the tool is off, or with no Video to control', () => {
+      controller.videoChanged(null);
+      expect(press(',')).toEqual({ handled: false });
+
+      controller.videoChanged({ address: YOUTUBE_VIDEO, player });
+      press('`');
+      expect(press('<')).toEqual({ handled: false });
+    });
+  });
+
+  describe('switching Loops on and off with L, and restarting with R', () => {
+    const press = (key: string, repeat = false) => controller.keyPress({ key, shift: false, repeat });
+    const makeLoop = (from: number, to: number) => {
+      player.moment = from + 0.2;
+      press('[');
+      player.moment = to;
+      press(']');
+    };
+
+    beforeEach(async () => {
+      press('`');
+      await settle();
+    });
+
+    it('L switches the Active Loop off, so playback runs on past its end', () => {
+      makeLoop(4, 6);
+
+      expect(press('l')).toEqual({ handled: true });
+
+      expect(controller.view().badge?.loop).toBeNull();
+      expect(controller.view().popup).toBe('Loop 1 off');
+      player.moment = 7;
+      controller.tick();
+      expect(player.moment).toBe(7);
+    });
+
+    it('L switches the most recent Loop back on when none is active', () => {
+      makeLoop(4, 6);
+      makeLoop(10, 12);
+      press('L');
+
+      press('L');
+
+      expect(controller.view().badge?.loop).toBe('Loop 2 0:10.0–0:12.0');
+      expect(controller.view().popup).toBe('Loop 2 on');
+      player.moment = 12;
+      controller.tick();
+      expect(player.moment).toBe(10);
+    });
+
+    it('L does one thing per press, not one per auto-repeat while the key is held', () => {
+      makeLoop(4, 6);
+
+      press('l');
+      expect(press('l', true)).toEqual({ handled: true });
+
+      expect(controller.view().badge?.loop).toBeNull();
+    });
+
+    it('says so when there is no Loop to switch on', () => {
+      expect(press('l')).toEqual({ handled: true });
+
+      expect(controller.view().popup).toBe('No Loops yet');
+    });
+
+    it('has at most one Active Loop: making another replaces it', () => {
+      makeLoop(4, 6);
+      makeLoop(10, 12);
+
+      expect(controller.view().badge?.loop).toBe('Loop 2 0:10.0–0:12.0');
+      player.moment = 6;
+      controller.tick();
+      expect(player.moment).toBe(6);
+    });
+
+    it('R returns to the start of the Active Loop, playing or paused', () => {
+      makeLoop(4, 6);
+      player.moment = 5.5;
+      player.isPaused = true;
+
+      expect(press('r')).toEqual({ handled: true });
+
+      expect(player.moment).toBe(4);
+      expect(player.isPaused).toBe(true);
+      expect(controller.view().popup).toBe('Back to the start of Loop 1 at 0:04.0');
+    });
+
+    it('R says so, and stays put, when no Loop is active', () => {
+      makeLoop(4, 6);
+      press('l');
+      player.moment = 5.5;
+
+      expect(press('r')).toEqual({ handled: true });
+
+      expect(player.moment).toBe(5.5);
+      expect(controller.view().popup).toBe('No Active Loop');
+    });
+
+    it('are left to the site while the tool is off, or with no Video to control', () => {
+      controller.videoChanged(null);
+      expect(press('l')).toEqual({ handled: false });
+      expect(press('r')).toEqual({ handled: false });
+
+      controller.videoChanged({ address: YOUTUBE_VIDEO, player });
+      press('`');
+      expect(press('l')).toEqual({ handled: false });
+    });
+  });
+
+  describe('moving past the end of the Active Loop', () => {
+    const press = (key: string, shift = false) => controller.keyPress({ key, shift });
+    const makeLoop = (from: number, to: number) => {
+      player.moment = from + 0.2;
+      press('[');
+      player.moment = to;
+      press(']');
+    };
+    const addMarkerAt = (moment: number) => {
+      player.moment = moment;
+      press('m');
+    };
+
+    beforeEach(async () => {
+      press('`');
+      await settle();
+    });
+
+    it('switches the Loop off when a Nudge goes past its end, saying so', () => {
+      makeLoop(4, 6);
+      player.moment = 5.5;
+
+      press('x', true);
+
+      expect(player.moment).toBe(10.5);
+      expect(controller.view().badge?.loop).toBeNull();
+      expect(controller.view().popup).toBe('Loop 1 switched off (moved past its end)');
+      controller.tick();
+      expect(player.moment).toBe(10.5);
+    });
+
+    it('switches the Loop off when a Marker jump goes past its end, saying so', () => {
+      addMarkerAt(20);
+      makeLoop(4, 6);
+
+      press('1');
+
+      expect(player.moment).toBe(20);
+      expect(controller.view().badge?.loop).toBeNull();
+      expect(controller.view().popup).toBe('Jumped to Marker 1 at 0:20.0 · Loop 1 switched off (moved past its end)');
+    });
+
+    it('keeps the Loop on when moving within it, before its start, or exactly to its end', () => {
+      addMarkerAt(1);
+      makeLoop(4, 6);
+      player.moment = 5;
+
+      press('s');
+      press('1');
+      expect(controller.view().badge?.loop).toBe('Loop 1 0:04.0–0:06.0');
+
+      player.moment = 5;
+      press('x');
+      expect(player.moment).toBe(6);
+      expect(controller.view().badge?.loop).toBe('Loop 1 0:04.0–0:06.0');
+    });
+
+    it('does nothing about it when no Loop is active', () => {
+      makeLoop(4, 6);
+      press('l');
+      player.moment = 5.5;
+
+      press('x', true);
+
+      expect(controller.view().popup).toBe('Loop 1 off');
+    });
+  });
+
+  describe('remembering Loops', () => {
+    const OTHER_VIDEO = 'https://www.youtube.com/watch?v=abcdefghijk';
+    const VIDEO_ID = 'youtube:dQw4w9WgXcQ';
+    const press = (key: string) => controller.keyPress({ key, shift: false });
+    const recordFor = (videoId: string) => store.records.get(videoId);
+    const switchOn = async () => {
+      press('`');
+      await settle();
+    };
+    const makeLoop = (from: number, to: number) => {
+      player.moment = from + 0.2;
+      press('[');
+      player.moment = to;
+      press(']');
+    };
+
+    /** A fresh controller with the tool off, as after a page reload, sharing the same Store. */
+    async function reload(sharedStore: FakeStore = store) {
+      const reloaded = createPracticeController({ store: sharedStore, clock });
+      const reloadedPlayer = new FakePlayer();
+      await reloaded.videoChanged({ address: YOUTUBE_VIDEO, player: reloadedPlayer });
+      reloaded.keyPress({ key: '`', shift: false });
+      await settle();
+      return { controller: reloaded, player: reloadedPlayer, press: (key: string) => reloaded.keyPress({ key, shift: false }) };
+    }
+
+    it("saves each Loop's ID, name, start and end in the Video's record", async () => {
+      await switchOn();
+      makeLoop(4, 6);
+      makeLoop(10, 12);
+
+      const loops = recordFor(VIDEO_ID)!.loops;
+      expect(loops).toMatchObject([
+        { name: 'Loop 1', start: 4, end: 6 },
+        { name: 'Loop 2', start: 10, end: 12 },
+      ]);
+      expect(new Set(loops.map((loop) => loop.id)).size).toBe(2);
+    });
+
+    it('saves a trim', async () => {
+      await switchOn();
+      makeLoop(4, 6);
+
+      press(',');
+      press('<');
+
+      expect(recordFor(VIDEO_ID)!.loops).toMatchObject([{ start: 3.9, end: 5.9 }]);
+    });
+
+    it('brings the Loops back after a page reload, in free play until L switches one on', async () => {
+      await switchOn();
+      makeLoop(4, 6);
+      makeLoop(10, 12);
+
+      const after = await reload();
+      expect(after.controller.view().badge?.loop).toBeNull();
+      after.player.moment = 13;
+      after.controller.tick();
+      expect(after.player.moment).toBe(13);
+
+      after.press('l');
+      expect(after.controller.view().badge?.loop).toBe('Loop 2 0:10.0–0:12.0');
+    });
+
+    it('brings the Loops back when moving away to another Video and then returning', async () => {
+      await switchOn();
+      makeLoop(4, 6);
+
+      await controller.videoChanged({ address: OTHER_VIDEO, player });
+      expect(controller.view().badge?.loop).toBeNull();
+      press('l');
+      expect(controller.view().popup).toBe('No Loops yet');
+
+      await controller.videoChanged({ address: YOUTUBE_VIDEO, player });
+      press('l');
+      expect(controller.view().badge?.loop).toBe('Loop 1 0:04.0–0:06.0');
+    });
+
+    it('drops a [ that was never finished when the Video changes or the tool is switched off', async () => {
+      await switchOn();
+      player.moment = 5;
+      press('[');
+      await controller.videoChanged({ address: OTHER_VIDEO, player });
+      player.moment = 7;
+      press(']');
+      expect(controller.view().popup).toBe('Press [ first to mark where the Loop starts');
+
+      press('[');
+      press('`');
+      await switchOn();
+      press(']');
+      expect(controller.view().popup).toBe('Press [ first to mark where the Loop starts');
+    });
+
+    it('names the next Loop one more than the highest auto-numbered one', async () => {
+      await switchOn();
+      makeLoop(4, 6);
+      makeLoop(10, 12);
+
+      const after = await reload();
+      after.player.moment = 2;
+      after.press('[');
+      after.player.moment = 3;
+      after.press(']');
+
+      expect(after.controller.view().badge?.loop).toBe('Loop 3 0:01.8–0:03.0');
+    });
+
+    it('keeps the saved Markers and Loops when the other kind is added, in either order', async () => {
+      await switchOn();
+      player.moment = 30;
+      press('m');
+      makeLoop(4, 6);
+
+      const after = await reload();
+      after.player.moment = 40;
+      after.press('m');
+      after.player.moment = 8;
+      after.press('[');
+      after.player.moment = 9;
+      after.press(']');
+
+      expect(recordFor(VIDEO_ID)!.markers.map((marker) => marker.moment)).toEqual([30, 40]);
+      expect(recordFor(VIDEO_ID)!.loops.map((loop) => loop.name)).toEqual(['Loop 1', 'Loop 2']);
+    });
+
+    it('lets [ pressed right after switching on wait for the saved Loops, so the Loop it leads to is added to them', async () => {
+      await switchOn();
+      makeLoop(4, 6);
+      const slowStore = new FakeStore();
+      slowStore.records = store.records;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const originalLoad = slowStore.load.bind(slowStore);
+      slowStore.load = async (videoId) => {
+        await gate;
+        return originalLoad(videoId);
+      };
+      const slow = createPracticeController({ store: slowStore, clock });
+      const slowPlayer = new FakePlayer();
+      await slow.videoChanged({ address: YOUTUBE_VIDEO, player: slowPlayer });
+      slow.keyPress({ key: '`', shift: false });
+      slowPlayer.moment = 2;
+      slow.keyPress({ key: '[', shift: false });
+
+      release();
+      await settle();
+      slowPlayer.moment = 3;
+      slow.keyPress({ key: ']', shift: false });
+      await settle();
+
+      expect(slowStore.records.get(VIDEO_ID)!.loops.map((loop) => loop.name)).toEqual(['Loop 1', 'Loop 2']);
+    });
+
+    it('stops repeating the Loop once the tool is switched off', async () => {
+      await switchOn();
+      makeLoop(4, 6);
+
+      press('`');
+      player.moment = 7;
+      controller.tick();
+
+      expect(player.moment).toBe(7);
     });
   });
 
@@ -789,7 +1283,7 @@ describe('Practice Controller', () => {
       controller.keyPress({ key: '`', shift: false });
 
       expect(controller.view().popup).toBe('No Video found');
-      expect(controller.view().badge).toEqual({ moment: null, speed: null });
+      expect(controller.view().badge).toEqual({ moment: null, speed: null, loop: null });
     });
 
     it('lets the pop-up fade after a couple of seconds', () => {
