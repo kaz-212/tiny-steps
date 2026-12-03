@@ -1,7 +1,7 @@
 import { formatMoment, pluralize } from './format';
-import { exportFile, libraryEntries, type LibraryExport, type LibraryView } from './library';
+import { createLibrary, type LibraryExport, type LibraryFailure, type LibraryView } from './library';
 import { recognizeVideo } from './video-id';
-import type { Clock, Loop, Marker, Player, Store, VideoRecord } from './ports';
+import type { Clock, Loop, Marker, Player, Store } from './ports';
 
 export type { LibraryEntry, LibraryExport, LibraryView } from './library';
 
@@ -172,6 +172,13 @@ const SPEED_STEP_PERCENT = 5;
 const MIN_SPEED_PERCENT = 25;
 const MAX_SPEED_PERCENT = 150;
 
+/** What the pop-up says when the Library reports a failure. The list failing has none: the panel shows it. */
+const FAILURE_POPUPS: Partial<Record<LibraryFailure, string>> = {
+  load: "Could not load this Video's Markers and Loops",
+  save: "Could not save this Video's Markers and Loops",
+  remove: 'Could not remove the Video from the Library',
+};
+
 function speedLabel(speed: number): string {
   return `${Math.round(speed * 100)}%`;
 }
@@ -228,12 +235,6 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
   let videoId: string | null = null;
   let address = '';
   let readTitle: VideoOnPage['title'];
-  /**
-   * The current Video's Markers and Loops, in the order they were added. They are read from the
-   * Store only while the tool is on ("idle" otherwise), so a switched-off tool never touches it.
-   */
-  let markers: Marker[] = [];
-  let loops: Loop[] = [];
   /** The one Loop currently repeating, if any. Not saved: a revisit starts in free play. */
   let activeLoopId: string | null = null;
   /** Where `[` was pressed (Pre-roll applied) and the moment it was pressed at, until `]` finishes the Loop. */
@@ -242,14 +243,6 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
   let gapSeconds = 0;
   /** The Gap running now, until this Clock time, if any. The Video is paused for its length. */
   let runningGap: { until: number; seconds: number } | null = null;
-  let savedState: 'idle' | 'loading' | 'loaded' | 'failed' = 'idle';
-  let savedLoading: Promise<void> = Promise.resolve();
-  /** Changes whenever a load starts or is abandoned, so a late answer can tell it is out of date. */
-  let loadToken = 0;
-  /** True once the Store holds a record for the current Video. */
-  let hasRecord = false;
-  /** The title already saved for the current Video, kept when only refreshing when it was opened. */
-  let savedTitle: string | null = null;
   let popup: { message: string; until: number } | null = null;
   let panelOpen = false;
   let legendOpen = false;
@@ -259,15 +252,28 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
    * so it is that report that says whether there is a Video, and the switch-on pop-up waits for it.
    */
   let awaitingFirstReport = false;
-  /** The Library's records, read from the Store only while the panel is open. */
-  let library: { state: 'loading' } | { state: 'failed' } | { state: 'ready'; records: VideoRecord[] } | null = null;
-  /** Changes whenever the Library is read or dropped, so a late answer can tell it is out of date. */
-  let libraryToken = 0;
-  /** The Store writes, one after another, so they land in the order they were made. Never rejects. */
-  let writes: Promise<void> = Promise.resolve();
+  /**
+   * Holds the current Video's Markers and Loops and talks to the Store. It is told about the Video only
+   * while the tool is on, so a switched-off tool never touches the Store.
+   */
+  const library = createLibrary({
+    store,
+    clock,
+    report(report) {
+      if (report.type === 'failed') {
+        const message = FAILURE_POPUPS[report.failure];
+        if (message) showPopup(message);
+        return;
+      }
+      // What hangs on the dropped Markers and Loops goes with them.
+      activeLoopId = null;
+      pendingStart = null;
+      runningGap = null;
+    },
+  });
 
   function activeLoop(): Loop | undefined {
-    return loops.find((loop) => loop.id === activeLoopId);
+    return library.loops().find((loop) => loop.id === activeLoopId);
   }
 
   function showPopup(message: string) {
@@ -343,130 +349,19 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
     showPopup(`Speed ${clamped}%`);
   }
 
-  /** Runs a Store write once the earlier ones have finished, whether they worked or not. */
-  function write(operation: () => Promise<void>): Promise<void> {
-    const written = writes.then(operation);
-    writes = written.catch(() => {});
-    return written;
-  }
-
-  /** Reads every record once the writes made so far have landed. */
-  function listRecords(): Promise<VideoRecord[]> {
-    return writes.then(() => store.list());
-  }
-
-  /** Reads the Library from the Store. Keeps showing what it has meanwhile, so the list doesn't flicker. */
-  function refreshLibrary() {
-    if (!panelOpen) return;
-    const token = ++libraryToken;
-    listRecords().then(
-      (records) => {
-        if (token === libraryToken) library = { state: 'ready', records };
-      },
-      () => {
-        if (token === libraryToken) library = { state: 'failed' };
-      },
-    );
+  /** Tells the Library which Video is current: the one on the page while the tool is on, none otherwise. */
+  function tellLibrary(): Promise<void> {
+    return library.setVideo(on && videoId ? { videoId, address, title: readTitle } : null);
   }
 
   function openPanel() {
     panelOpen = true;
-    library = { state: 'loading' };
-    refreshLibrary();
+    library.wantList(true);
   }
 
   function closePanel() {
     panelOpen = false;
-    library = null;
-    libraryToken++;
-  }
-
-  function libraryView(): LibraryView | null {
-    if (library?.state !== 'ready') return library;
-    return { state: 'ready', entries: libraryEntries(library.records, { now: clock.now(), currentVideoId: videoId }) };
-  }
-
-  /**
-   * `freshTitle` re-reads the title from the page. Skip it when the page may not have caught up
-   * with the address yet (just after navigating), keeping the title already saved.
-   */
-  function saveRecord({ freshTitle }: { freshTitle: boolean }) {
-    if (!videoId) return;
-    if (freshTitle) savedTitle = readTitle?.() ?? savedTitle;
-    // A Video with nothing left leaves the Library: its record goes, not just its Markers and Loops.
-    const empty = markers.length === 0 && loops.length === 0;
-    hasRecord = !empty;
-    const forVideoId = videoId;
-    const record = { videoId, address, title: savedTitle, lastOpened: clock.now(), markers, loops };
-    write(() => (empty ? store.remove(forVideoId) : store.save(record)))
-      .catch(() => showPopup("Could not save this Video's Markers and Loops"))
-      .finally(refreshLibrary);
-  }
-
-  /**
-   * Takes a Video out of the Library: its record goes from the Store, Markers and Loops with it. If it
-   * is the Video on the page, what the tool holds for it goes too, so nothing saves it back.
-   */
-  function removeVideo(removedId: string) {
-    if (removedId === videoId) {
-      unloadSaved();
-      // Nothing is saved for it now, so it is as good as loaded: a new Marker starts it afresh.
-      savedState = 'loaded';
-    }
-    // The row goes at once; the refresh below puts it back if the Store could not remove it.
-    if (library?.state === 'ready') {
-      const remaining = library.records.filter((record) => record.videoId !== removedId);
-      library = { state: 'ready', records: remaining };
-    }
-    write(() => store.remove(removedId))
-      .catch(() => {
-        showPopup('Could not remove the Video from the Library');
-        // The page let go of the Video's Markers and Loops, but the Store still has them: read them back, so the two match.
-        return writes.then(() => (removedId === videoId ? loadSaved() : undefined));
-      })
-      .finally(refreshLibrary);
-  }
-
-  /** Forgets the current Video's Markers and Loops and abandons any load in flight. */
-  function unloadSaved() {
-    loadToken++;
-    markers = [];
-    loops = [];
-    activeLoopId = null;
-    pendingStart = null;
-    runningGap = null;
-    savedState = 'idle';
-    savedLoading = Promise.resolve();
-    hasRecord = false;
-    savedTitle = null;
-  }
-
-  /** Reads the current Video's saved Markers and Loops. Resolves when the Store has answered. */
-  function loadSaved(): Promise<void> {
-    unloadSaved();
-    if (!videoId) return savedLoading;
-    const token = loadToken;
-    const forVideoId = videoId;
-    savedState = 'loading';
-    savedLoading = (async () => {
-      let record;
-      try {
-        record = await store.load(forVideoId);
-      } catch {
-        if (token === loadToken) savedState = 'failed';
-        return;
-      }
-      // The musician may have switched off or moved on while the Store was answering.
-      if (token !== loadToken) return;
-      markers = record?.markers ?? [];
-      loops = record?.loops ?? [];
-      savedState = 'loaded';
-      hasRecord = record !== undefined;
-      savedTitle = record?.title ?? null;
-      // Opening a practised Video counts as opening it.
-      if (hasRecord) saveRecord({ freshTitle: false });
-    })();
-    return savedLoading;
+    library.wantList(false);
   }
 
   /**
@@ -474,22 +369,14 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
    * A key pressed while they are still loading waits its turn (a few milliseconds at most).
    */
   function withSaved(action: (player: Player) => void) {
-    const run = () => {
-      if (!player) return;
-      if (savedState === 'failed') showPopup("Could not load this Video's Markers and Loops");
-      else if (savedState === 'loaded') action(player);
-    };
-    if (savedState !== 'loading') return run();
-    const token = loadToken;
-    savedLoading = savedLoading.then(() => {
-      if (token === loadToken) run();
+    library.whenLoaded(() => {
+      if (player) action(player);
     });
   }
 
   function addMarker(player: Player) {
-    const marker = { id: crypto.randomUUID(), name: nextName('Marker', markers), moment: roundMoment(player.currentTime()) };
-    markers = [...markers, marker];
-    saveRecord({ freshTitle: true });
+    const marker = { id: crypto.randomUUID(), name: nextName('Marker', library.markers()), moment: roundMoment(player.currentTime()) };
+    library.change((saved) => ({ ...saved, markers: [...saved.markers, marker] }));
     showPopup(`${marker.name} added at ${formatMoment(marker.moment)}`);
   }
 
@@ -505,7 +392,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
   }
 
   function markersInTimeOrder(): Marker[] {
-    return [...markers].sort((a, b) => a.moment - b.moment);
+    return [...library.markers()].sort((a, b) => a.moment - b.moment);
   }
 
   function jumpToMarkerNumber(player: Player, number: number) {
@@ -540,18 +427,17 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
       showPopup(`The end must come after the start (${formatMoment(pendingStart.marked)})`);
       return;
     }
-    const loop = { id: crypto.randomUUID(), name: nextName('Loop', loops), start: pendingStart.start, end };
+    const loop = { id: crypto.randomUUID(), name: nextName('Loop', library.loops()), start: pendingStart.start, end };
     pendingStart = null;
-    loops = [...loops, loop];
+    library.change((saved) => ({ ...saved, loops: [...saved.loops, loop] }));
     activeLoopId = loop.id;
     player.jumpTo(loop.start);
-    saveRecord({ freshTitle: true });
     showPopup(`${loop.name} made: ${describeLoop(loop)}`);
   }
 
   /** Off if one is active; otherwise the most recent Loop back on. */
   function toggleLoop() {
-    const loop = activeLoop() ?? loops[loops.length - 1];
+    const loop = activeLoop() ?? library.loops().at(-1);
     if (!loop) {
       showPopup('No Loops yet');
       return;
@@ -585,8 +471,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
     const valid = edge === 'start' ? moved < loop.end : moved > loop.start;
     if (valid) {
       const trimmed = { ...loop, [edge]: moved };
-      loops = loops.map((each) => (each.id === loop.id ? trimmed : each));
-      saveRecord({ freshTitle: true });
+      library.change((saved) => ({ ...saved, loops: saved.loops.map((each) => (each.id === loop.id ? trimmed : each)) }));
     }
     showPopup(`${loop.name}: ${describeLoop(activeLoop()!)}`);
   }
@@ -594,23 +479,23 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
   function renameItem(item: ItemKind, id: string, name: string) {
     const trimmed = name.trim();
     if (!trimmed) return;
-    if (item === 'marker') markers = markers.map((marker) => (marker.id === id ? { ...marker, name: trimmed } : marker));
-    else loops = loops.map((loop) => (loop.id === id ? { ...loop, name: trimmed } : loop));
-    saveRecord({ freshTitle: true });
+    library.change(({ markers, loops }) =>
+      item === 'marker'
+        ? { markers: markers.map((marker) => (marker.id === id ? { ...marker, name: trimmed } : marker)), loops }
+        : { markers, loops: loops.map((loop) => (loop.id === id ? { ...loop, name: trimmed } : loop)) },
+    );
   }
 
   function deleteItem(item: ItemKind, id: string) {
-    if (item === 'marker') markers = markers.filter((marker) => marker.id !== id);
-    else {
-      loops = loops.filter((loop) => loop.id !== id);
-      if (activeLoopId === id) activeLoopId = null;
-    }
-    saveRecord({ freshTitle: true });
+    library.change(({ markers, loops }) =>
+      item === 'marker' ? { markers: markers.filter((marker) => marker.id !== id), loops } : { markers, loops: loops.filter((loop) => loop.id !== id) },
+    );
+    if (item === 'loop' && activeLoopId === id) activeLoopId = null;
   }
 
   /** Makes the Loop the Active Loop (replacing any other) and starts it from its beginning. */
   function activateLoop(player: Player, id: string) {
-    const loop = loops.find((each) => each.id === id);
+    const loop = library.loops().find((each) => each.id === id);
     if (!loop) return;
     activeLoopId = loop.id;
     // A Gap running for the old Loop is over; the Video stays as it is (playing or paused).
@@ -623,7 +508,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
     if (command.type === 'rename') return renameItem(command.item, command.id, command.name);
     if (command.type === 'delete') return deleteItem(command.item, command.id);
     if (command.type === 'activate') return activateLoop(player, command.id);
-    const marker = markers.find((each) => each.id === command.id);
+    const marker = library.markers().find((each) => each.id === command.id);
     if (marker) jumpToMarker(player, marker);
   }
 
@@ -635,7 +520,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
         moment: formatMoment(marker.moment),
         number: markerKeyNumber(index),
       })),
-      loops: loops.map((loop) => ({
+      loops: library.loops().map((loop) => ({
         id: loop.id,
         name: loop.name,
         start: formatMoment(loop.start),
@@ -667,7 +552,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
       length: player.duration(),
       moment: player.currentTime(),
       markers: markersInTimeOrder().map((marker, index) => ({ moment: marker.moment, number: markerKeyNumber(index) })),
-      loops: loops.map((loop) => ({ start: loop.start, end: loop.end, active: loop.id === activeLoopId })),
+      loops: library.loops().map((loop) => ({ start: loop.start, end: loop.end, active: loop.id === activeLoopId })),
     };
   }
 
@@ -681,14 +566,14 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
       fullscreen = false;
       popup = null;
       closePanel();
-      unloadSaved();
       // The finder stops with the tool, so no Video is known until it starts again.
       forgetVideo();
+      void tellLibrary();
       return;
     }
     // The finder starts with the tool and reports straight away: that report decides the pop-up.
     awaitingFirstReport = true;
-    void loadSaved();
+    void tellLibrary();
   }
 
   function forgetVideo() {
@@ -818,23 +703,20 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
         awaitingFirstReport = false;
         showPopup(player ? 'Press ? for keys, P for the panel' : 'No Video found');
       }
-      if (!videoIdChanged) return Promise.resolve();
-      if (on) return loadSaved();
-      unloadSaved();
-      return Promise.resolve();
+      return tellLibrary();
     },
     panelCommand(command) {
       if (!on) return;
-      if (command.type === 'removeVideo') removeVideo(command.videoId);
+      if (command.type === 'removeVideo') library.removeVideo(command.videoId);
       else withSaved((target) => applyPanelCommand(target, command));
     },
     async exportLibrary(save) {
       if (!on) return;
       try {
-        const records = await listRecords();
-        if (records.length === 0) return showPopup('Nothing to export yet');
-        await save(exportFile(records, clock.now()));
-        showPopup(`Exported ${pluralize(records.length, 'Video')}`);
+        const exported = await library.exportFile();
+        if (!exported) return showPopup('Nothing to export yet');
+        await save(exported.file);
+        showPopup(`Exported ${pluralize(exported.videos, 'Video')}`);
       } catch {
         showPopup('Could not export the Library');
       }
@@ -863,7 +745,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
       bar: on ? barView() : null,
       legend: on && legendOpen ? legendView() : null,
       panel: on && panelOpen ? panelView() : null,
-      library: on && panelOpen ? libraryView() : null,
+      library: on && panelOpen ? library.view() : null,
       fullscreen: on && fullscreen,
       videoId,
     }),
