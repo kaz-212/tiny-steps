@@ -19,6 +19,12 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 - [ ] Hold `Space` down. The Video pauses once and stays paused (no flicker, no 2x-speed from YouTube).
 - [ ] Press `` ` `` again. The badge disappears and YouTube's own keys work again.
 
+### Idle while off
+- [ ] With the tool off, open DevTools on a Video page (Performance → record a few seconds, or Console `monitorEvents`): the content script runs no timers and the overlay is never re-rendered. Navigate to another Video (click a recommendation): nothing of ours reacts, and the `<video>` gets no wrapper.
+- [ ] Press `` ` `` on a playing Video: the badge shows its current moment straight away (not after a wait), and `Space` works at once.
+- [ ] Press `` ` `` again: the timers stop and the badge goes. Press it a third time: everything comes back immediately, now on whatever Video is showing (try after moving to another Video while off), with its own Markers.
+- [ ] On a page with no Video (YouTube home), press `` ` ``: "No Video found" shows, and opening a Video from there with the tool on is picked up.
+
 ### Speed
 - [ ] With the tool on, the badge shows `100%`. Press `-`: Speed drops 5% (badge `95%`, pop-up "Speed 95%"). Press `=`: it rises 5%.
 - [ ] Hold `-` down. Speed stops at 25%. Hold `=` down: it stops at 150%. YouTube's own speed keys don't also fire.
@@ -172,6 +178,7 @@ Instagram layout in `src/ui/overlay.ts` (where the badge, panel and Practice Bar
 - [ ] Press `` ` ``. A badge appears at the top centre of the Reel (clear of Instagram's "Reels" title) showing "Tiny Steps" and the current moment, which keeps up as the Reel plays.
 - [ ] Press `Space`: the Reel pauses; again and it plays. Instagram's own play/pause doesn't also fire. Press `` ` `` again: the badge goes and Instagram's keys come back.
 - [ ] On the Instagram home page or a profile (no Video), press `` ` ``: a "No Video found" pop-up shows, then the badge reads "no Video". Open a Reel from there with the tool on: the badge follows it.
+- [ ] With the tool off on a Reel, nothing of ours is running (no timers, no overlay re-renders). Press `` ` ``: the badge shows the Reel's current moment at once; scroll to the next Reel while on and it follows; press `` ` `` to switch off, scroll again, and switch on: it controls the Reel now showing.
 
 ### Marker
 - [ ] Press `m` mid-Reel: a pop-up says "Marker 1 added at …" and Instagram doesn't also mute. Add two more, press `1`, `2`, `3`: the Reel jumps between them in time order.

@@ -3000,6 +3000,112 @@ describe('Practice Controller', () => {
     });
   });
 
+  describe('telling the content script when to run', () => {
+    const backtick = () => controller.keyPress({ key: '`', shift: false });
+
+    it('is not running by default, runs while the tool is on and stops when it is switched off', () => {
+      expect(controller.view().on).toBe(false);
+
+      backtick();
+      expect(controller.view().on).toBe(true);
+
+      backtick();
+      expect(controller.view().on).toBe(false);
+    });
+
+    it('is running from the start when resuming after opening a Video from the Library', () => {
+      const resumed = createPracticeController({ store, clock, resumeFromLibrary: true });
+
+      expect(resumed.view().on).toBe(true);
+    });
+
+    describe('when the Active Video finder only starts on switch-on', () => {
+      beforeEach(() => {
+        // What the content script does as the tool is off: the finder is stopped, so no Video is known.
+        controller.videoChanged(null);
+      });
+
+      it('waits for the finder\'s first report before saying anything about the Video', () => {
+        backtick();
+
+        expect(controller.view().popup).toBeNull();
+        expect(controller.view().badge).toEqual({ moment: null, speed: null, loop: null, gap: null });
+      });
+
+      it('shows the Video\'s current moment as soon as the finder reports it, and controls it', () => {
+        player.moment = 42.5;
+        backtick();
+
+        controller.videoChanged({ address: YOUTUBE_VIDEO, player });
+
+        expect(controller.view().badge).toMatchObject({ moment: '0:42.5', speed: '100%' });
+        expect(controller.view().popup).toBe('Press ? for keys, P for the panel');
+        expect(controller.keyPress({ key: ' ', shift: false })).toEqual({ handled: true });
+        expect(player.isPaused).toBe(true);
+      });
+
+      it('says no Video was found if the finder reports none', () => {
+        backtick();
+
+        controller.videoChanged(null);
+
+        expect(controller.view().popup).toBe('No Video found');
+      });
+
+      it('does not say it again when a later report finds no Video', () => {
+        backtick();
+        controller.videoChanged({ address: YOUTUBE_VIDEO, player });
+        clock.advance(2000);
+        controller.tick();
+
+        controller.videoChanged(null);
+
+        expect(controller.view().popup).toBeNull();
+      });
+
+      it('loads the Video\'s saved Markers when the finder reports it', async () => {
+        store.records.set('youtube:dQw4w9WgXcQ', {
+          videoId: 'youtube:dQw4w9WgXcQ',
+          address: YOUTUBE_VIDEO,
+          title: null,
+          lastOpened: 0,
+          markers: [{ id: 'a', name: 'Intro', moment: 12 }],
+          loops: [],
+        });
+        backtick();
+
+        await controller.videoChanged({ address: YOUTUBE_VIDEO, player });
+
+        controller.keyPress({ key: '1', shift: false });
+        expect(player.moment).toBe(12);
+      });
+
+      it('welcomes the musician again on a later switch-on, once the finder has stopped and started again', () => {
+        backtick();
+        controller.videoChanged({ address: YOUTUBE_VIDEO, player });
+        backtick();
+        controller.videoChanged(null);
+        clock.advance(2000);
+
+        backtick();
+        expect(controller.view().popup).toBeNull();
+        controller.videoChanged({ address: YOUTUBE_VIDEO, player });
+
+        expect(controller.view().popup).toBe('Press ? for keys, P for the panel');
+        expect(controller.view().badge).toMatchObject({ moment: '0:00.0' });
+      });
+
+      it('drops the wait if the tool is switched off before the finder reports', () => {
+        backtick();
+        backtick();
+
+        controller.videoChanged(null);
+
+        expect(controller.view().popup).toBeNull();
+      });
+    });
+  });
+
   describe('switching on with no Video to control', () => {
     beforeEach(() => {
       controller.videoChanged(null);
@@ -3007,6 +3113,7 @@ describe('Practice Controller', () => {
 
     it('says no Video was found, but stays on', () => {
       controller.keyPress({ key: '`', shift: false });
+      controller.videoChanged(null);
 
       expect(controller.view().popup).toBe('No Video found');
       expect(controller.view().badge).toEqual({ moment: null, speed: null, loop: null, gap: null });
@@ -3014,6 +3121,7 @@ describe('Practice Controller', () => {
 
     it('lets the pop-up fade after a couple of seconds', () => {
       controller.keyPress({ key: '`', shift: false });
+      controller.videoChanged(null);
 
       clock.advance(1900);
       controller.tick();

@@ -62,6 +62,12 @@ export interface LegendGroup {
 }
 
 export interface ViewState {
+  /**
+   * True while the tool is on. The content script runs its tick and the Active Video finder only
+   * while this is true, so a switched-off tool is idle. Stopping the finder reports no Video, and
+   * starting it reports the current one straight away.
+   */
+  on: boolean;
   /** The badge on the Video; null while the tool is off. */
   badge: { moment: string | null; speed: string | null; loop: string | null; gap: string | null } | null;
   /** The current pop-up message, if any. */
@@ -131,6 +137,7 @@ export interface PracticeControllerDeps {
 }
 
 const POPUP_MS = 2000;
+const WELCOME = 'Press ? for keys, P for the panel';
 /** Nudge sizes in seconds, by lower-cased key. Z and X take the larger step with Shift. */
 const NUDGES: Record<string, (shift: boolean) => number> = {
   a: () => -0.1,
@@ -238,6 +245,11 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
   let panelOpen = false;
   let legendOpen = false;
   let fullscreen = false;
+  /**
+   * True from switching on until the finder next reports. The finder only runs while the tool is on,
+   * so it is that report that says whether there is a Video, and the switch-on pop-up waits for it.
+   */
+  let awaitingFirstReport = false;
   /** The Library's records, read from the Store only while the panel is open. */
   let library: { state: 'loading' } | { state: 'failed' } | { state: 'ready'; records: VideoRecord[] } | null = null;
   /** Changes whenever the Library is read or dropped, so a late answer can tell it is out of date. */
@@ -626,6 +638,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
 
   function toggleTool() {
     on = !on;
+    awaitingFirstReport = false;
     if (!on) {
       resetSpeed(player);
       gapSeconds = 0;
@@ -636,7 +649,9 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
       unloadSaved();
       return;
     }
-    showPopup(player ? 'Press ? for keys, P for the panel' : 'No Video found');
+    // With the finder running only while on, there is usually no Video known yet: its first report decides.
+    if (player) showPopup(WELCOME);
+    else awaitingFirstReport = true;
     void loadSaved();
   }
 
@@ -756,6 +771,10 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
       player = nextPlayer;
       address = video?.address ?? '';
       readTitle = video?.title;
+      if (on && awaitingFirstReport) {
+        awaitingFirstReport = false;
+        showPopup(player ? WELCOME : 'No Video found');
+      }
       if (!videoIdChanged) return Promise.resolve();
       if (on) return loadSaved();
       unloadSaved();
@@ -791,6 +810,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
       else repeatLoop(player, loop);
     },
     view: () => ({
+      on,
       badge: on
         ? { moment: badgeMoment(), speed: player ? speedLabel(player.speed()) : null, loop: loopLabel(), gap: gapLabel() }
         : null,
