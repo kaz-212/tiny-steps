@@ -74,6 +74,8 @@ export interface ViewState {
   panel: PanelView | null;
   /** The Library, shown in the panel; null whenever the panel is. */
   library: LibraryView | null;
+  /** True while the Video is to be shown full-screen with only the tool's own UI over it; false while the tool is off. */
+  fullscreen: boolean;
   /** The recognised Video, or null if the address isn't a Video. */
   videoId: string | null;
 }
@@ -108,6 +110,11 @@ export interface PracticeController {
   scrubTo(moment: number): void;
   /** Shows or hides the Legend, like the `?` key (for the badge's `?` button). Ignored while the tool is off. */
   toggleLegend(): void;
+  /**
+   * The browser left full-screen without the tool asking (`Esc`, or it refused the request): clears
+   * the full-screen flag so the view matches.
+   */
+  fullscreenEnded(): void;
   /** Call often (every ~25ms): it keeps the badge and pop-ups current and repeats the Active Loop. */
   tick(): void;
   view(): ViewState;
@@ -230,6 +237,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
   let popup: { message: string; until: number } | null = null;
   let panelOpen = false;
   let legendOpen = false;
+  let fullscreen = false;
   /** The Library's records, read from the Store only while the panel is open. */
   let library: { state: 'loading' } | { state: 'failed' } | { state: 'ready'; records: VideoRecord[] } | null = null;
   /** Changes whenever the Library is read or dropped, so a late answer can tell it is out of date. */
@@ -622,6 +630,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
       resetSpeed(player);
       gapSeconds = 0;
       legendOpen = false;
+      fullscreen = false;
       popup = null;
       closePanel();
       unloadSaved();
@@ -695,6 +704,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
     { group: 'Loops', keys: 'G', action: 'Gap: none → 1 → 2 → 3s → none', matches: keyIs('g'), needsVideo: true, run: cycleGap },
     { group: 'View', keys: 'P', action: 'Show / hide the panel', matches: keyIs('p'), run: togglePanel },
     { group: 'View', keys: '?', action: 'Show / hide this list', matches: keyIs('?'), run: flipLegend },
+    { group: 'View', keys: 'F', action: 'Full-screen on / off', matches: keyIs('f'), needsVideo: true, run: flipFullscreen },
   ];
 
   /** The Legend: the keymap's rows under their headings, in the keymap's order. */
@@ -710,6 +720,10 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
 
   function flipLegend() {
     legendOpen = !legendOpen;
+  }
+
+  function flipFullscreen() {
+    fullscreen = !fullscreen;
   }
 
   if (resumeFromLibrary) openPanel();
@@ -736,6 +750,8 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
       if (on && !videoIdChanged && player && nextPlayer && nextPlayer !== player && nextPlayer.speed() !== player.speed()) {
         nextPlayer.setSpeed(player.speed());
       }
+      // Full-screen belongs to one Video: a different one (or none) leaves it.
+      if (videoIdChanged) fullscreen = false;
       videoId = nextVideoId;
       player = nextPlayer;
       address = video?.address ?? '';
@@ -765,6 +781,9 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
     toggleLegend() {
       if (on) flipLegend();
     },
+    fullscreenEnded() {
+      fullscreen = false;
+    },
     tick() {
       expirePopup();
       const loop = activeLoop();
@@ -780,6 +799,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
       legend: on && legendOpen ? legendView() : null,
       panel: on && panelOpen ? panelView() : null,
       library: on && panelOpen ? libraryView() : null,
+      fullscreen: on && fullscreen,
       videoId,
     }),
   };

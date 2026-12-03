@@ -2802,6 +2802,7 @@ describe('Practice Controller', () => {
           rows: [
             { keys: 'P', action: 'Show / hide the panel' },
             { keys: '?', action: 'Show / hide this list' },
+            { keys: 'F', action: 'Full-screen on / off' },
           ],
         },
       ]);
@@ -2821,6 +2822,142 @@ describe('Practice Controller', () => {
       for (const key of [...listed.filter((each) => each !== '`'), '`']) {
         expect(controller.keyPress({ key, shift: false }), `key ${key}`).toEqual({ handled: true });
       }
+    });
+  });
+
+  describe('full-screen', () => {
+    const press = (key: string, shift = false) => controller.keyPress({ key, shift });
+    const OTHER_VIDEO = 'https://www.youtube.com/watch?v=9bZkp7q19f0';
+
+    beforeEach(() => {
+      press('`');
+    });
+
+    it('is not on until asked for', () => {
+      expect(controller.view().fullscreen).toBe(false);
+    });
+
+    it('is entered and left by the F key, in either case', () => {
+      expect(press('f')).toEqual({ handled: true });
+      expect(controller.view().fullscreen).toBe(true);
+
+      expect(press('F', true)).toEqual({ handled: true });
+      expect(controller.view().fullscreen).toBe(false);
+    });
+
+    it('toggles once while F is held down', () => {
+      press('f');
+
+      expect(controller.keyPress({ key: 'f', shift: false, repeat: true })).toEqual({ handled: true });
+
+      expect(controller.view().fullscreen).toBe(true);
+    });
+
+    it("doesn't touch playback", () => {
+      player.moment = 12;
+      player.isPaused = false;
+
+      press('f');
+
+      expect(player.moment).toBe(12);
+      expect(player.isPaused).toBe(false);
+      expect(controller.view().badge).toMatchObject({ moment: '0:12.0' });
+    });
+
+    it('is left to the site while the tool is off', () => {
+      press('`');
+
+      expect(press('f')).toEqual({ handled: false });
+
+      press('`');
+      expect(controller.view().fullscreen).toBe(false);
+    });
+
+    it('is left to the site when there is no Video to show', async () => {
+      await controller.videoChanged(null);
+
+      expect(press('f')).toEqual({ handled: false });
+      expect(controller.view().fullscreen).toBe(false);
+    });
+
+    it('ends when the tool is switched off, and stays off when it is switched back on', () => {
+      press('f');
+
+      press('`');
+      expect(controller.view().fullscreen).toBe(false);
+
+      press('`');
+      expect(controller.view().fullscreen).toBe(false);
+    });
+
+    it('ends when a different Video starts', async () => {
+      press('f');
+
+      await controller.videoChanged({ address: OTHER_VIDEO, player: new FakePlayer() });
+
+      expect(controller.view().fullscreen).toBe(false);
+    });
+
+    it('ends when the Video goes away', async () => {
+      press('f');
+
+      await controller.videoChanged(null);
+
+      expect(controller.view().fullscreen).toBe(false);
+    });
+
+    it('carries on when the site gives the same Video a new element', async () => {
+      press('f');
+
+      await controller.videoChanged({ address: YOUTUBE_VIDEO, player: new FakePlayer() });
+
+      expect(controller.view().fullscreen).toBe(true);
+    });
+
+    it('ends when the browser leaves full-screen some other way (Esc)', () => {
+      press('f');
+
+      controller.fullscreenEnded();
+
+      expect(controller.view().fullscreen).toBe(false);
+    });
+
+    it('can be entered again after the browser left it', () => {
+      press('f');
+      controller.fullscreenEnded();
+
+      press('f');
+
+      expect(controller.view().fullscreen).toBe(true);
+    });
+
+    it('is not entered by the browser reporting that it ended', () => {
+      controller.fullscreenEnded();
+
+      expect(controller.view().fullscreen).toBe(false);
+      press('f');
+      expect(controller.view().fullscreen).toBe(true);
+    });
+
+    it('stays on as the musician plays, and when the panel opens and closes', () => {
+      press('f');
+
+      press('m');
+      press(' ');
+      press('p');
+      expect(controller.view().fullscreen).toBe(true);
+
+      press('p');
+      expect(controller.view().fullscreen).toBe(true);
+    });
+
+    it('is never on while the tool is off, even if the browser reports it ended', () => {
+      press('f');
+      press('`');
+
+      controller.fullscreenEnded();
+
+      expect(controller.view().fullscreen).toBe(false);
     });
   });
 
