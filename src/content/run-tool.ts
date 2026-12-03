@@ -1,6 +1,7 @@
 import type { ActiveVideo, WatchVideo } from '../adapters/active-video';
 import { createChromeStore } from '../adapters/chrome-store';
 import { listenForKeys } from '../adapters/key-listener';
+import { createChromePanelPositionStore } from '../adapters/panel-position-store';
 import { markResume, takeResume } from '../adapters/resume-flag';
 import { createPracticeController } from '../controller/practice-controller';
 import { createOverlay, downloadFile, type OverlayLayout } from '../ui/overlay';
@@ -51,6 +52,7 @@ export function runTool(watchVideo: WatchVideo, layout: OverlayLayout) {
       () => void controller.exportLibrary(downloadFile).then(render),
       markResume,
       layout,
+      createChromePanelPositionStore(layout.site),
     );
     setInterval(() => {
       controller.tick();

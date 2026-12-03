@@ -1,4 +1,6 @@
 import { pluralize } from '../controller/format';
+import type { PanelPositionStore } from '../adapters/panel-position-store';
+import { PANEL_MARGIN, panelPosition, type Point } from './panel-position';
 import { createPracticeBar } from './practice-bar';
 import type { LegendGroup, LibraryEntry, LibraryExport, LibraryView, PanelCommand, PanelView, ViewState } from '../controller/practice-controller';
 
@@ -27,10 +29,16 @@ const STYLE = `
            padding: 8px 14px; border-radius: 8px; background: rgba(0, 0, 0, 0.8);
            font-size: 15px; white-space: nowrap; }
   .panel { position: fixed; z-index: 2147483647; box-sizing: border-box; width: 300px;
-           overflow-y: auto; padding: 10px 12px; border-radius: 10px; color: #fff;
+           display: flex; flex-direction: column; border-radius: 10px; color: #fff; overflow: hidden;
            background: #181818; border: 1px solid rgba(255, 255, 255, 0.35);
            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(0, 0, 0, 0.6);
            font: 14px/1.3 system-ui, sans-serif; pointer-events: auto; }
+  .panel .header { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 6px 12px;
+                   background: rgba(255, 255, 255, 0.08); border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+                   font-size: 12px; font-weight: 600; cursor: grab; user-select: none; touch-action: none; }
+  .panel .header.dragging { cursor: grabbing; }
+  .panel .header .grip { letter-spacing: 2px; opacity: 0.6; }
+  .panel .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 10px 12px; }
   .panel h3 { margin: 10px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #f59e0b; }
   .panel h3:first-child { margin-top: 0; }
   .panel .empty { color: #bbb; }
@@ -60,6 +68,8 @@ const STYLE = `
 const DOWNLOAD_URL_MS = 1000;
 const PANEL_WIDTH = 300;
 const PANEL_GAP = 8;
+/** How far the pointer must move on the panel's header before it counts as a drag, in pixels. */
+const DRAG_THRESHOLD = 3;
 /** Room needed under the Video to put the panel there. */
 const MIN_ROOM_BELOW = 160;
 /** Space the badge takes at the top of the window, kept clear when the panel has to sit over the Video. */
@@ -79,6 +89,8 @@ export function downloadFile({ filename, json }: LibraryExport) {
 
 /** Where the overlay sits relative to a site's own controls, which differ from site to site. */
 export interface OverlayLayout {
+  /** Names the site, so the panel's position is remembered per site. */
+  site: string;
   /** Where the badge sits along the top of the Video. */
   badge: 'left' | 'center';
   /** Width to leave clear at the Video's right edge when the panel sits beside it, for the site's own buttons there. */
@@ -90,10 +102,10 @@ export interface OverlayLayout {
 }
 
 /** YouTube's own controls fill the bottom of its player (about 48px, more in full-screen). */
-export const YOUTUBE_LAYOUT: OverlayLayout = { badge: 'left', rightClearance: 0, barOffset: 64, barInsetRight: 0 };
+export const YOUTUBE_LAYOUT: OverlayLayout = { site: 'youtube', badge: 'left', rightClearance: 0, barOffset: 64, barInsetRight: 0 };
 /** Instagram puts its Reels title at the top left of the Video, and its like and comment buttons just right of it. */
 /** Instagram's mute button sits in the Reel's bottom right corner. */
-export const INSTAGRAM_LAYOUT: OverlayLayout = { badge: 'center', rightClearance: 72, barOffset: 0, barInsetRight: 72 };
+export const INSTAGRAM_LAYOUT: OverlayLayout = { site: 'instagram', badge: 'center', rightClearance: 72, barOffset: 0, barInsetRight: 72 };
 
 export interface Overlay {
   /** Draws the view state over `anchor` (the Video), or over the whole window if there is none. */
@@ -111,6 +123,8 @@ export function createOverlay(
   /** Called when a Library entry is clicked to open it in this tab, which reloads the page. */
   onOpenEntry: () => void,
   layout: OverlayLayout,
+  /** Where the musician's chosen panel position is kept. */
+  positions: PanelPositionStore,
 ): Overlay {
   const host = document.createElement('tiny-steps-overlay');
   const shadow = host.attachShadow({ mode: 'open' });
@@ -121,7 +135,7 @@ export function createOverlay(
       <div class="legend" hidden></div>
       <div class="popup" hidden></div>
     </div>
-    <div class="panel" hidden></div>`;
+    <div class="panel" hidden><div class="header" title="Drag to move the panel; double-click to put it back"><span>Tiny Steps</span><span class="grip">⋮⋮</span></div><div class="body"></div></div>`;
   // The bar goes in just before the panel, so the panel stays above it.
   const practiceBar = createPracticeBar(shadow, onScrub, shadow.querySelector('.panel'));
 
@@ -136,6 +150,8 @@ export function createOverlay(
   const legend = shadow.querySelector<HTMLElement>('.legend')!;
   const popup = shadow.querySelector<HTMLElement>('.popup')!;
   const panel = shadow.querySelector<HTMLElement>('.panel')!;
+  const panelHeader = shadow.querySelector<HTMLElement>('.panel .header')!;
+  const panelBody = shadow.querySelector<HTMLElement>('.panel .body')!;
 
   // The `?` button is the badge's only clickable part, and its clicks never reach the site (Instagram would pause the Reel).
   for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'touchstart', 'touchend']) {
@@ -212,7 +228,7 @@ export function createOverlay(
     // Rebuilding would throw away a name being typed; it catches up once the field loses focus.
     if (signature === drawnPanel || shadow.activeElement?.tagName === 'INPUT') return;
     drawnPanel = signature;
-    panel.replaceChildren(
+    panelBody.replaceChildren(
       heading('Markers'),
       ...(view.markers.length ? view.markers.map(markerRow) : [empty('No Markers yet: press M')]),
       heading('Loops'),
@@ -320,8 +336,39 @@ export function createOverlay(
     return link;
   }
 
-  /** Beside the Video if there is room, else below it, so it doesn't cover it; failing both, over its right edge. */
+  /** Where the musician dragged the panel to; null until they do (and after a reset). */
+  let savedPosition: Point | null = null;
+  /** Set once the musician has dragged or reset the panel, so a late answer from storage can't undo it. */
+  let positionTouched = false;
+  void positions.load().then((position) => {
+    if (!positionTouched) savedPosition = position;
+  });
+  /** The Video's rectangle at the last render, for placing the panel while dragging between renders. */
+  let lastAnchor: DOMRect | undefined;
+
+  /** Where the musician put the panel, kept inside the window; null if automatic placement applies. */
+  function manualPosition(): Point | null {
+    // Nothing to measure (this runs every tick) unless the musician's position applies.
+    if (!savedPosition || document.fullscreenElement) return null;
+    // Measured with the tallest the panel can be on screen, so a long list doesn't push it off the bottom.
+    panel.style.maxHeight = `${Math.max(120, window.innerHeight - 2 * PANEL_MARGIN)}px`;
+    return panelPosition({
+      saved: savedPosition,
+      fullscreen: document.fullscreenElement !== null,
+      panel: { width: PANEL_WIDTH, height: panel.offsetHeight },
+      window: { width: window.innerWidth, height: window.innerHeight },
+    });
+  }
+
+  /** Where the musician's position says, else beside the Video if there is room, else below it, so it doesn't cover it; failing both, over its right edge. */
   function placePanel(anchor: DOMRect | undefined) {
+    lastAnchor = anchor;
+    const manual = manualPosition();
+    if (manual) {
+      panel.style.left = `${manual.left}px`;
+      panel.style.top = `${manual.top}px`;
+      return;
+    }
     const roomRight = anchor ? window.innerWidth - anchor.right : 0;
     const roomBelow = anchor ? window.innerHeight - anchor.bottom : 0;
     let left: number;
@@ -342,12 +389,59 @@ export function createOverlay(
     panel.style.maxHeight = `${Math.max(120, window.innerHeight - top - PANEL_GAP)}px`;
   }
 
+  // The header strip moves the panel. Its clicks never reach the site, and it doesn't take focus, so the tool's keys keep working.
+  let drag: { pointerId: number; startX: number; startY: number; origin: Point; moved: boolean } | null = null;
+  function endDrag() {
+    if (!drag) return;
+    const { moved } = drag;
+    drag = null;
+    panelHeader.classList.remove('dragging');
+    if (moved && savedPosition) void positions.save(savedPosition);
+  }
+  for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'touchstart', 'touchend']) {
+    panelHeader.addEventListener(type, (event) => {
+      event.stopPropagation();
+      if (type === 'mousedown' || type === 'pointerdown') event.preventDefault();
+    });
+  }
+  panelHeader.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || document.fullscreenElement) return;
+    const rect = panel.getBoundingClientRect();
+    drag = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, origin: { left: rect.left, top: rect.top }, moved: false };
+    panelHeader.setPointerCapture(event.pointerId);
+  });
+  panelHeader.addEventListener('pointermove', (event) => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    // A few pixels of jitter in a click or double-click isn't a drag.
+    if (!drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+    drag.moved = true;
+    positionTouched = true;
+    panelHeader.classList.add('dragging');
+    // Kept inside the window as it goes, so dragging against an edge doesn't build up a hidden offset.
+    savedPosition = { left: drag.origin.left + dx, top: drag.origin.top + dy };
+    savedPosition = manualPosition() ?? savedPosition;
+    placePanel(lastAnchor);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) panelHeader.addEventListener(type, endDrag);
+  panelHeader.addEventListener('dblclick', () => {
+    if (document.fullscreenElement) return;
+    positionTouched = true;
+    savedPosition = null;
+    void positions.clear();
+    placePanel(lastAnchor);
+  });
+
   // Fullscreen shows only the fullscreen element's subtree, so move the overlay inside it.
   function attach() {
     const parent = document.fullscreenElement ?? document.documentElement;
     if (host.parentNode !== parent) parent.append(host);
   }
-  document.addEventListener('fullscreenchange', attach);
+  document.addEventListener('fullscreenchange', () => {
+    endDrag();
+    attach();
+  });
   attach();
 
   // Where the mouse is, to tell whether it is over the Video (the page's own events aren't ours to stop).
