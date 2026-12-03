@@ -49,6 +49,18 @@ export interface BarView {
   loops: { start: number; end: number; active: boolean }[];
 }
 
+/** One line of the Legend: the key(s) as the musician reads them, and what they do. */
+export interface LegendRow {
+  keys: string;
+  action: string;
+}
+
+/** The Legend's rows under one heading. */
+export interface LegendGroup {
+  title: string;
+  rows: LegendRow[];
+}
+
 export interface ViewState {
   /** The badge on the Video; null while the tool is off. */
   badge: { moment: string | null; speed: string | null; loop: string | null; gap: string | null } | null;
@@ -56,6 +68,8 @@ export interface ViewState {
   popup: string | null;
   /** The Practice Bar; null while the tool is off or there is no Video. */
   bar: BarView | null;
+  /** The Legend of every key; null while it is hidden or the tool is off. */
+  legend: LegendGroup[] | null;
   /** The panel; null while it is closed or the tool is off. */
   panel: PanelView | null;
   /** The Library, shown in the panel; null whenever the panel is. */
@@ -92,6 +106,8 @@ export interface PracticeController {
    * tool is off or there is no Video.
    */
   scrubTo(moment: number): void;
+  /** Shows or hides the Legend, like the `?` key (for the badge's `?` button). Ignored while the tool is off. */
+  toggleLegend(): void;
   /** Call often (every ~25ms): it keeps the badge and pop-ups current and repeats the Active Loop. */
   tick(): void;
   view(): ViewState;
@@ -158,6 +174,31 @@ function roundMoment(moment: number): number {
   return Math.round(moment * 1000) / 1000;
 }
 
+/** The Legend's headings, in the order they are shown. */
+type KeyGroup = 'Playback' | 'Markers' | 'Loops' | 'View';
+
+/**
+ * One entry of the keymap. The keys the tool answers to and the Legend's rows both come from these,
+ * so the Legend can't drift from what the keys do.
+ */
+interface KeyBinding {
+  group: KeyGroup;
+  /** The key(s) as the Legend shows them. */
+  keys: string;
+  action: string;
+  matches(key: string): boolean;
+  /** True for the key that works while the tool is off. */
+  alwaysOn?: boolean;
+  /** True if it needs a Video on the page to act on. */
+  needsVideo?: boolean;
+  /** True if holding the key down keeps acting, rather than acting once. */
+  repeats?: boolean;
+  run(press: KeyPress, player: Player | null): void;
+}
+
+/** Matches a key typed in either case (letters), or exactly (symbols). */
+const keyIs = (...keys: string[]) => (key: string) => keys.includes(key.length === 1 ? key.toLowerCase() : key);
+
 export function createPracticeController({ store, clock, resumeFromLibrary = false }: PracticeControllerDeps): PracticeController {
   let on = resumeFromLibrary;
   let player: Player | null = null;
@@ -188,6 +229,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
   let savedTitle: string | null = null;
   let popup: { message: string; until: number } | null = null;
   let panelOpen = false;
+  let legendOpen = false;
   /** The Library's records, read from the Store only while the panel is open. */
   let library: { state: 'loading' } | { state: 'failed' } | { state: 'ready'; records: VideoRecord[] } | null = null;
   /** Changes whenever the Library is read or dropped, so a late answer can tell it is out of date. */
@@ -574,82 +616,111 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
     };
   }
 
+  function toggleTool() {
+    on = !on;
+    if (!on) {
+      resetSpeed(player);
+      gapSeconds = 0;
+      legendOpen = false;
+      popup = null;
+      closePanel();
+      unloadSaved();
+      return;
+    }
+    showPopup(player ? 'Press ? for keys, P for the panel' : 'No Video found');
+    void loadSaved();
+  }
+
+  function togglePanel() {
+    (panelOpen ? closePanel : openPanel)();
+  }
+
+  function togglePlayback(player: Player) {
+    const loop = activeLoop();
+    if (runningGap && loop) {
+      // Cancels the Gap, leaving the Video paused at the Loop's start, ready to play it again.
+      runningGap = null;
+      player.jumpTo(loop.start);
+    } else if (player.paused()) player.play();
+    else player.pause();
+  }
+
+  const runNudge = ({ key, shift }: KeyPress, target: Player | null) => nudge(target!, NUDGES[key.toLowerCase()]!(shift));
+  const runTrim = ({ key }: KeyPress) => withSaved((target) => trimLoop(target, LOOP_TRIMS[key]!));
+
+  /** In the order the Legend shows them, grouped. Keys act only while the tool is on, except the one that switches it on. */
+  const keymap: KeyBinding[] = [
+    { group: 'Playback', keys: '`', action: 'Tool on / off', matches: keyIs('`'), alwaysOn: true, run: toggleTool },
+    {
+      group: 'Playback', keys: 'Space', action: 'Play / pause (also cancels a running Gap)', matches: keyIs(' '), needsVideo: true,
+      run: (_, target) => togglePlayback(target!),
+    },
+    {
+      group: 'Playback', keys: 'A / S', action: 'Nudge −0.1s / +0.1s', matches: keyIs('a', 's'), needsVideo: true, repeats: true,
+      run: runNudge,
+    },
+    {
+      group: 'Playback', keys: 'Z / X', action: 'Nudge −1s / +1s (Shift: 5s)', matches: keyIs('z', 'x'), needsVideo: true, repeats: true,
+      run: runNudge,
+    },
+    {
+      group: 'Playback', keys: '- / =', action: 'Speed −5% / +5%', matches: keyIs('-', '='), needsVideo: true, repeats: true,
+      run: ({ key }, target) => changeSpeed(target!, key === '-' ? -SPEED_STEP_PERCENT : SPEED_STEP_PERCENT),
+    },
+    { group: 'Markers', keys: 'M', action: 'Add a Marker here', matches: keyIs('m'), needsVideo: true, run: () => withSaved(addMarker) },
+    {
+      group: 'Markers', keys: '1–9', action: 'Jump to Marker 1–9', matches: (key) => MARKER_JUMP_KEYS.test(key), needsVideo: true, repeats: true,
+      run: ({ key }) => withSaved((target) => jumpToMarkerNumber(target, Number(key))),
+    },
+    {
+      group: 'Loops', keys: '[ / ]', action: 'Set Loop start / end', matches: keyIs('[', ']'), needsVideo: true,
+      run: ({ key }) => withSaved(key === '[' ? markLoopStart : markLoopEnd),
+    },
+    {
+      group: 'Loops', keys: 'L', action: 'Active Loop off, or the latest Loop back on', matches: keyIs('l'), needsVideo: true,
+      run: () => withSaved(toggleLoop),
+    },
+    {
+      group: 'Loops', keys: 'R', action: 'Back to the start of the Active Loop', matches: keyIs('r'), needsVideo: true, repeats: true,
+      run: () => withSaved(restartLoop),
+    },
+    {
+      group: 'Loops', keys: ', / .', action: "Move the Active Loop's start −0.1s / +0.1s", matches: keyIs(',', '.'), needsVideo: true, repeats: true,
+      run: runTrim,
+    },
+    {
+      group: 'Loops', keys: '< / >', action: "Move the Active Loop's end −0.1s / +0.1s", matches: keyIs('<', '>'), needsVideo: true, repeats: true,
+      run: runTrim,
+    },
+    { group: 'Loops', keys: 'G', action: 'Gap: none → 1 → 2 → 3s → none', matches: keyIs('g'), needsVideo: true, run: cycleGap },
+    { group: 'View', keys: 'P', action: 'Show / hide the panel', matches: keyIs('p'), run: togglePanel },
+    { group: 'View', keys: '?', action: 'Show / hide this list', matches: keyIs('?'), run: flipLegend },
+  ];
+
+  /** The Legend: the keymap's rows under their headings, in the keymap's order. */
+  function legendView(): LegendGroup[] {
+    const groups: LegendGroup[] = [];
+    for (const { group, keys, action } of keymap) {
+      let entry = groups.find((each) => each.title === group);
+      if (!entry) groups.push((entry = { title: group, rows: [] }));
+      entry.rows.push({ keys, action });
+    }
+    return groups;
+  }
+
+  function flipLegend() {
+    legendOpen = !legendOpen;
+  }
+
   if (resumeFromLibrary) openPanel();
 
   return {
-    keyPress({ key, shift, repeat }) {
-      if (key === '`') {
-        if (repeat) return { handled: true };
-        on = !on;
-        if (on && !player) showPopup('No Video found');
-        if (!on) {
-          resetSpeed(player);
-          gapSeconds = 0;
-          closePanel();
-          unloadSaved();
-        } else {
-          void loadSaved();
-        }
-        return { handled: true };
-      }
-      if (on && key.toLowerCase() === 'p') {
-        if (!repeat) (panelOpen ? closePanel : openPanel)();
-        return { handled: true };
-      }
-      if (on && player && key === ' ') {
-        if (repeat) return { handled: true };
-        const loop = activeLoop();
-        if (runningGap && loop) {
-          // Cancels the Gap, leaving the Video paused at the Loop's start, ready to play it again.
-          runningGap = null;
-          player.jumpTo(loop.start);
-        } else if (player.paused()) player.play();
-        else player.pause();
-        return { handled: true };
-      }
-      if (on && player && (key === '-' || key === '=')) {
-        changeSpeed(player, key === '-' ? -SPEED_STEP_PERCENT : SPEED_STEP_PERCENT);
-        return { handled: true };
-      }
-      if (on && player && key.toLowerCase() === 'm') {
-        if (!repeat) withSaved(addMarker);
-        return { handled: true };
-      }
-      if (on && player && MARKER_JUMP_KEYS.test(key)) {
-        withSaved((target) => jumpToMarkerNumber(target, Number(key)));
-        return { handled: true };
-      }
-      if (on && player && key === '[') {
-        if (!repeat) withSaved(markLoopStart);
-        return { handled: true };
-      }
-      if (on && player && key === ']') {
-        if (!repeat) withSaved(markLoopEnd);
-        return { handled: true };
-      }
-      if (on && player && key.toLowerCase() === 'g') {
-        if (!repeat) cycleGap();
-        return { handled: true };
-      }
-      if (on && player && key.toLowerCase() === 'l') {
-        if (!repeat) withSaved(toggleLoop);
-        return { handled: true };
-      }
-      if (on && player && key.toLowerCase() === 'r') {
-        withSaved(restartLoop);
-        return { handled: true };
-      }
-      const trim = LOOP_TRIMS[key];
-      if (on && player && trim) {
-        withSaved((target) => trimLoop(target, trim));
-        return { handled: true };
-      }
-      const nudgeSeconds = NUDGES[key.toLowerCase()]?.(shift);
-      if (on && player && nudgeSeconds !== undefined) {
-        nudge(player, nudgeSeconds);
-        return { handled: true };
-      }
-      return { handled: false };
+    keyPress(press) {
+      const binding = keymap.find((each) => each.matches(press.key));
+      if (!binding || (!on && !binding.alwaysOn)) return { handled: false };
+      if (binding.needsVideo && !player) return { handled: false };
+      if (!press.repeat || binding.repeats) binding.run(press, player);
+      return { handled: true };
     },
     videoChanged(video) {
       const nextVideoId = video ? recognizeVideo(video.address) : null;
@@ -691,6 +762,9 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
     scrubTo(moment) {
       if (on && player) moveWithinVideo(player, moment);
     },
+    toggleLegend() {
+      if (on) flipLegend();
+    },
     tick() {
       expirePopup();
       const loop = activeLoop();
@@ -703,6 +777,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
         : null,
       popup: popup?.message ?? null,
       bar: on ? barView() : null,
+      legend: on && legendOpen ? legendView() : null,
       panel: on && panelOpen ? panelView() : null,
       library: on && panelOpen ? libraryView() : null,
       videoId,
