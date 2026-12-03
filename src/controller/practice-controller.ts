@@ -113,7 +113,7 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
   /** The silent pause after each repeat of the Active Loop, in seconds (0 = none). Not saved. */
   let gapSeconds = 0;
   /** The Gap running now, until this Clock time, if any. The Video is paused for its length. */
-  let runningGap: { until: number } | null = null;
+  let runningGap: { until: number; seconds: number } | null = null;
   let savedState: 'idle' | 'loading' | 'loaded' | 'failed' = 'idle';
   let savedLoading: Promise<void> = Promise.resolve();
   /** Changes whenever a load starts or is abandoned, so a late answer can tell it is out of date. */
@@ -146,11 +146,11 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
   }
 
   function gapLabel(): string | null {
-    if (gapSeconds === 0) return null;
-    if (!runningGap) return `Gap ${gapSeconds}s`;
+    // A running Gap shows even if the setting has since changed: it still ends the silence on its own.
+    if (!runningGap) return gapSeconds === 0 ? null : `Gap ${gapSeconds}s`;
     const left = Math.max(0, runningGap.until - clock.now()) / 1000;
     // Rounded up to a tenth, so it reads 0.0s only once the Gap is over.
-    return `Gap ${gapSeconds}s: ${(Math.ceil(left * 10 - 1e-9) / 10).toFixed(1)}s left`;
+    return `Gap ${runningGap.seconds}s: ${(Math.ceil(left * 10 - 1e-9) / 10).toFixed(1)}s left`;
   }
 
   function cycleGap() {
@@ -164,15 +164,16 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
    */
   function repeatLoop(player: Player, loop: Loop) {
     if (runningGap) {
-      // The musician took over by moving elsewhere or playing on; leave the Video where they put it.
-      if (player.currentTime() < loop.end || !player.paused()) runningGap = null;
-      else if (clock.now() >= runningGap.until) restartAfterGap(player, loop);
+      // Moving elsewhere takes over: leave the Video where the musician put it. Playing on from
+      // outside the tool (a click on the Video) ends the silence early.
+      if (player.currentTime() < loop.end) runningGap = null;
+      else if (!player.paused() || clock.now() >= runningGap.until) restartAfterGap(player, loop);
       return;
     }
     if (player.currentTime() < loop.end) return;
     if (gapSeconds > 0) {
       player.pause();
-      runningGap = { until: clock.now() + gapSeconds * 1000 };
+      runningGap = { until: clock.now() + gapSeconds * 1000, seconds: gapSeconds };
       return;
     }
     // A Video that has played to its very end stops there, so a Loop ending there must restart it.

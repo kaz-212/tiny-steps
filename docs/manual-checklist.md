@@ -65,6 +65,7 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 - [ ] Set a 2s Gap. The Loop plays to its end, the Video pauses in silence (the badge counts down "Gap 2s: 1.8s left…"), then it restarts from the Loop's start by itself, and this repeats every time.
 - [ ] During a Gap, press `Space`: the countdown stops, the Video stays paused (back at the Loop's start), and it doesn't restart by itself. `Space` again plays the Loop from its start.
 - [ ] During a Gap, press `L` (Loop off), `R`, or a Nudge: the Gap is cancelled and the Video stays paused where it is.
+- [ ] During a Gap, click the Video's play button (YouTube's own): the Gap ends early and the Loop restarts from its start.
 - [ ] A Loop that ends at the very end of the Video also waits out the Gap, then restarts.
 - [ ] Set a Gap, then click another Video: the badge still shows the Gap. Switch the tool off and on: the Gap is back to none. Reload the tab: no Gap.
 

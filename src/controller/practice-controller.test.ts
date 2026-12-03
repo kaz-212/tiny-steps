@@ -1280,10 +1280,10 @@ describe('Practice Controller', () => {
       press('`');
     });
 
-    /** Switches the tool on with a Loop from 10s to 20s active, playing just before its end. */
-    const playLoopWithGap = (gapKey: number) => {
+    /** Makes a Loop from 10s to 20s, sets a Gap of `gapSeconds` (G pressed that many times), and plays to just before its end. */
+    const playLoopWithGap = (gapSeconds: number) => {
       makeLoop(10, 20);
-      for (let i = 0; i < gapKey; i++) press('g');
+      for (let i = 0; i < gapSeconds; i++) press('g');
       player.moment = 19.99;
       controller.tick();
     };
@@ -1384,6 +1384,34 @@ describe('Practice Controller', () => {
       controller.tick();
 
       expect(controller.view().badge).toMatchObject({ gap: 'Gap 3s' });
+    });
+
+    it('still shows a running Gap on the badge when the setting is changed meanwhile', () => {
+      playLoopWithGap(2);
+      reachLoopEnd();
+
+      press('g');
+      press('g');
+
+      expect(controller.view().badge).toMatchObject({ gap: 'Gap 2s: 2.0s left' });
+      clock.advance(2000);
+      controller.tick();
+      expect(player.moment).toBe(10);
+      expect(controller.view().badge).toMatchObject({ gap: null });
+    });
+
+    it('ends early when the Video is played from outside the tool, restarting the Loop at once', () => {
+      playLoopWithGap(2);
+      reachLoopEnd();
+
+      player.play();
+      controller.tick();
+
+      expect(player.isPaused).toBe(false);
+      expect(player.moment).toBe(10);
+      clock.advance(1);
+      controller.tick();
+      expect(player.isPaused).toBe(false);
     });
 
     it('is cancelled by Space, leaving the Video paused at the start of the Loop', () => {
