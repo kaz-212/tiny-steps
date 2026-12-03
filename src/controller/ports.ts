@@ -14,11 +14,24 @@ export interface Player {
   jumpTo(moment: number): void;
 }
 
-/** Everything saved for one Video. Filled in by later tickets (Markers, Loops, Library). */
+/** A named single moment in a Video. */
+export interface Marker {
+  id: string;
+  name: string;
+  /** Seconds from the start of the Video. */
+  moment: number;
+}
+
+/** Everything saved for one Video. Loops and the Library are filled in by later tickets. */
 export interface VideoRecord {
   videoId: string;
+  /** The address the Video was last opened at. */
   address: string;
+  /** The Video's title as read from the page; null if it couldn't be read. */
+  title: string | null;
+  /** When the Video was last opened, in milliseconds (Clock time). */
   lastOpened: number;
+  markers: Marker[];
 }
 
 /** Persistence for per-Video records. Implemented by the Store adapter. */
