@@ -2,7 +2,7 @@ import { createChromeStore } from '../adapters/chrome-store';
 import { listenForKeys } from '../adapters/key-listener';
 import { watchYouTubeVideo, type ActiveVideo } from '../adapters/youtube-finder';
 import { createPracticeController } from '../controller/practice-controller';
-import { createOverlay } from '../ui/overlay';
+import { createOverlay, downloadFile } from '../ui/overlay';
 
 // Often enough that a Loop turns back close to its end, even at full Speed.
 const TICK_MS = 25;
@@ -36,11 +36,7 @@ export default defineContentScript({
           controller.panelCommand(command);
           render();
         },
-        async () => {
-          const file = await controller.exportLibrary();
-          render();
-          return file;
-        },
+        () => void controller.exportLibrary(downloadFile).then(render),
       );
       setInterval(() => {
         controller.tick();

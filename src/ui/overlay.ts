@@ -53,8 +53,8 @@ const MIN_ROOM_BELOW = 160;
 /** Space the badge takes at the top of the window, kept clear when the panel has to sit over the Video. */
 const BADGE_HEIGHT = 44;
 
-/** Saves a file the controller made, as a download. */
-function downloadFile({ filename, json }: LibraryExport) {
+/** Saves a file the controller made, as a download. Throws if the browser won't take it. */
+export function downloadFile({ filename, json }: LibraryExport) {
   const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
@@ -73,7 +73,7 @@ export interface Overlay {
 /** The on-page UI: draws the view state in a shadow DOM so the site's styles can't interfere. */
 export function createOverlay(
   onCommand: (command: PanelCommand) => void,
-  onExport: () => Promise<LibraryExport | null>,
+  onExport: () => void,
 ): Overlay {
   const host = document.createElement('tiny-steps-overlay');
   const shadow = host.attachShadow({ mode: 'open' });
@@ -115,6 +115,8 @@ export function createOverlay(
       ...(view.loops.length ? view.loops.map(loopRow) : [empty('No Loops yet: press [ then ]')]),
       heading('Library'),
       ...libraryRows(library),
+      // Always there, as it reads the Store afresh: it also retries a Library that couldn't be read.
+      button('Export', 'export', 'Save every Video, Markers and Loops included, as a JSON file', onExport),
     );
   }
 
@@ -189,13 +191,10 @@ export function createOverlay(
   }
 
   function libraryRows(library: LibraryView | null): HTMLElement[] {
-    if (!library || (library.state === 'loading' && library.entries.length === 0)) return [empty('Loading…')];
+    if (!library || library.state === 'loading') return [empty('Loading…')];
     if (library.state === 'failed') return [empty('Could not read the Library')];
     if (library.entries.length === 0) return [empty('Videos you add a Marker or Loop to appear here')];
-    const exportButton = button('Export', 'export', 'Save the whole Library as a JSON file', () => {
-      void onExport().then((file) => file && downloadFile(file));
-    });
-    return [...library.entries.map(libraryRow), exportButton];
+    return library.entries.map(libraryRow);
   }
 
   function libraryRow(entry: LibraryEntry): HTMLElement {

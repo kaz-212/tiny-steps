@@ -92,8 +92,9 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 - [ ] Click an entry for another Video: the browser goes to that Video. (This is a normal page load, so the tool is off afterwards; press `` ` `` again.) Ctrl/Cmd-click opens it in a new tab.
 - [ ] Back on that Video, switch the tool on: its Markers and Loops are there.
 - [ ] Delete a Video's last Marker (with no Loops): it leaves the Library at once. With a Loop left, it stays; delete that too and it leaves. In extension storage, its `video:` record is gone. Add a Marker again: it is back.
-- [ ] With nothing in the Library the section reads "Videos you add a Marker or Loop to appear here" and there is no Export button.
-- [ ] Click "Export": a file `tiny-steps-library-<today>.json` downloads and a pop-up says "Exported N Videos". It is JSON with `format`, `version`, `exportedAt` and a `videos` list holding every Video's address, title, last-opened time, Markers and Loops.
+- [ ] With nothing in the Library the section reads "Videos you add a Marker or Loop to appear here" and still has an Export button. With the Store empty (fresh install, or clear extension storage), clicking it shows "Nothing to export yet" and nothing downloads.
+- [ ] Click "Export": a file `tiny-steps-library-<today>.json` downloads, and only then a pop-up says "Exported N Videos". It is JSON with `format`, `version`, `exportedAt` and a `videos` list holding every record in the Store (address, title, last-opened time, Markers and Loops).
+- [ ] Press `m` and click "Export" straight away: the file holds the new Marker.
 - [ ] Switch the tool off with the panel open: it closes, and nothing about the Library stays on screen.
 
 ### Typing in text fields

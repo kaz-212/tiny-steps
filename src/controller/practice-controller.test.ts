@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock, FakePlayer, FakeStore } from './fakes';
 import type { VideoRecord } from './ports';
-import { createPracticeController, type PracticeController } from './practice-controller';
+import { createPracticeController, type LibraryExport, type PracticeController } from './practice-controller';
 
 const YOUTUBE_VIDEO = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
 
@@ -419,6 +419,8 @@ describe('Practice Controller', () => {
 
     /** A fresh controller with the tool off, as after a page reload, sharing the same Store. */
     async function reload(address = YOUTUBE_VIDEO, sharedStore: FakeStore = store) {
+      // A reload comes after the changes already made have been saved.
+      await settle();
       const reloaded = createPracticeController({ store: sharedStore, clock });
       const reloadedPlayer = new FakePlayer();
       await reloaded.videoChanged({ address, player: reloadedPlayer });
@@ -435,6 +437,7 @@ describe('Practice Controller', () => {
       player.moment = 12.5;
       press('m');
 
+      await settle();
       expect(recordFor('youtube:dQw4w9WgXcQ')).toMatchObject({
         videoId: 'youtube:dQw4w9WgXcQ',
         address: YOUTUBE_VIDEO,
@@ -448,6 +451,7 @@ describe('Practice Controller', () => {
       press('m');
       press('m');
 
+      await settle();
       const ids = recordFor('youtube:dQw4w9WgXcQ')!.markers.map((marker) => marker.id);
       expect(new Set(ids).size).toBe(2);
     });
@@ -464,10 +468,12 @@ describe('Practice Controller', () => {
       await switchOn();
       await controller.videoChanged({ address: YOUTUBE_VIDEO, player, title: () => 'Blackbird lesson' });
       press('m');
+      await settle();
       expect(recordFor('youtube:dQw4w9WgXcQ')?.title).toBe('Blackbird lesson');
 
       await controller.videoChanged({ address: OTHER_VIDEO, player, title: () => undefined });
       press('m');
+      await settle();
       expect(recordFor('youtube:abcdefghijk')?.title).toBeNull();
     });
 
@@ -538,6 +544,7 @@ describe('Practice Controller', () => {
       player.moment = 7;
       press('m');
 
+      await settle();
       expect(recordFor('youtube:dQw4w9WgXcQ')?.markers.map((m) => m.moment)).toEqual([30]);
       expect(recordFor('youtube:abcdefghijk')?.markers).toMatchObject([{ name: 'Marker 1', moment: 7 }]);
     });
@@ -574,6 +581,7 @@ describe('Practice Controller', () => {
       after.player.moment = 5;
       after.controller.keyPress({ key: 'm', shift: false });
 
+      await settle();
       expect(recordFor('youtube:dQw4w9WgXcQ')?.markers.map((m) => m.moment)).toEqual([30, 5]);
     });
 
@@ -597,6 +605,7 @@ describe('Practice Controller', () => {
 
       await controller.videoChanged({ address: YOUTUBE_VIDEO, player });
 
+      await settle();
       expect(recordFor('youtube:dQw4w9WgXcQ')?.lastOpened).toBe(90_000);
     });
 
@@ -625,6 +634,7 @@ describe('Practice Controller', () => {
         await switchOn();
         player.moment = 30;
         press('m');
+        await settle();
         press('`');
         const loadsBefore = store.loads;
         const savesBefore = store.saves;
@@ -644,6 +654,7 @@ describe('Practice Controller', () => {
         otherTab.player.moment = 44;
         otherTab.controller.keyPress({ key: 'm', shift: false });
 
+        await settle();
         await switchOn();
         press('1');
 
@@ -1126,6 +1137,8 @@ describe('Practice Controller', () => {
 
     /** A fresh controller with the tool off, as after a page reload, sharing the same Store. */
     async function reload(sharedStore: FakeStore = store) {
+      // A reload comes after the changes already made have been saved.
+      await settle();
       const reloaded = createPracticeController({ store: sharedStore, clock });
       const reloadedPlayer = new FakePlayer();
       await reloaded.videoChanged({ address: YOUTUBE_VIDEO, player: reloadedPlayer });
@@ -1139,6 +1152,7 @@ describe('Practice Controller', () => {
       makeLoop(4, 6);
       makeLoop(10, 12);
 
+      await settle();
       const loops = recordFor(VIDEO_ID)!.loops;
       expect(loops).toMatchObject([
         { name: 'Loop 1', start: 4, end: 6 },
@@ -1154,6 +1168,7 @@ describe('Practice Controller', () => {
       press(',');
       press('<');
 
+      await settle();
       expect(recordFor(VIDEO_ID)!.loops).toMatchObject([{ start: 3.9, end: 5.9 }]);
     });
 
@@ -1230,6 +1245,7 @@ describe('Practice Controller', () => {
       after.player.moment = 9;
       after.press(']');
 
+      await settle();
       expect(recordFor(VIDEO_ID)!.markers.map((marker) => marker.moment)).toEqual([30, 40]);
       expect(recordFor(VIDEO_ID)!.loops.map((loop) => loop.name)).toEqual(['Loop 1', 'Loop 2']);
     });
@@ -1914,7 +1930,19 @@ describe('Practice Controller', () => {
     const DAY = 24 * 60 * MINUTE;
     const press = (key: string) => controller.keyPress({ key, shift: false });
     const library = () => controller.view().library;
-    const entries = () => library()!.entries;
+    const entries = () => {
+      const view = library();
+      if (view?.state !== 'ready') throw new Error(`The Library is ${view?.state ?? 'not shown'}`);
+      return view.entries;
+    };
+    /** Lets held Store writes through one at a time, newest first, so writes sent out of order would show. */
+    const releaseWrites = async () => {
+      await settle();
+      while (store.heldWrites.length) {
+        store.heldWrites.pop()!();
+        await settle();
+      }
+    };
 
     /** A saved record for another Video, as if practised earlier. */
     const savedRecord = (overrides: Partial<VideoRecord> & { videoId: string }): VideoRecord => ({
@@ -2070,7 +2098,7 @@ describe('Practice Controller', () => {
         keep(savedRecord({ videoId: OTHER_ID }));
 
         press('p');
-        expect(library()).toEqual({ state: 'loading', entries: [] });
+        expect(library()).toEqual({ state: 'loading' });
 
         await settle();
         expect(library()!.state).toBe('ready');
@@ -2085,7 +2113,25 @@ describe('Practice Controller', () => {
 
         expect(library()).toBeNull();
         press('p');
-        expect(library()).toEqual({ state: 'loading', entries: [] });
+        expect(library()).toEqual({ state: 'loading' });
+      });
+
+      it('keeps a newer answer when an older one arrives late, after the panel was closed and opened again', async () => {
+        store.holdLists = true;
+        press('p');
+        await settle();
+        press('p');
+        keep(savedRecord({ videoId: OTHER_ID }));
+        press('p');
+        await settle();
+        const [older, newer] = store.heldLists;
+
+        newer!();
+        await settle();
+        older!();
+        await settle();
+
+        expect(entries().map((entry) => entry.videoId)).toEqual([OTHER_ID]);
       });
 
       it('says so when the Store cannot be read', async () => {
@@ -2094,7 +2140,37 @@ describe('Practice Controller', () => {
         press('p');
         await settle();
 
-        expect(library()).toEqual({ state: 'failed', entries: [] });
+        expect(library()).toEqual({ state: 'failed' });
+      });
+
+      it('waits for a change still being saved before reading the Library', async () => {
+        store.holdWrites = true;
+        player.moment = 10;
+        press('m');
+        press('p');
+        await settle();
+        expect(library()).toEqual({ state: 'loading' });
+
+        await releaseWrites();
+
+        expect(entries()).toMatchObject([{ videoId: VIDEO_ID, markers: 1 }]);
+      });
+
+      it('reads the Library again even when a change could not be saved', async () => {
+        press('p');
+        await settle();
+        store.save = async () => {
+          throw new Error('storage full');
+        };
+        // Saved meanwhile from another tab.
+        keep(savedRecord({ videoId: OTHER_ID }));
+
+        player.moment = 10;
+        press('m');
+        await settle();
+
+        expect(entries().map((entry) => entry.videoId)).toEqual([OTHER_ID]);
+        expect(controller.view().popup).toBe("Could not save this Video's Markers and Loops");
       });
 
       it('keeps up with Markers and Loops made while the panel is open', async () => {
@@ -2187,6 +2263,35 @@ describe('Practice Controller', () => {
         expect(entries()).toMatchObject([{ videoId: VIDEO_ID, markers: 1 }]);
       });
 
+      it('saves changes in the order they were made, even when the Store is slow', async () => {
+        player.moment = 10;
+        press('m');
+        press('p');
+        await settle();
+        store.holdWrites = true;
+
+        controller.panelCommand({ type: 'delete', item: 'marker', id: markerId() });
+        player.moment = 20;
+        press('m');
+        await releaseWrites();
+
+        expect(store.records.get(VIDEO_ID)?.markers).toMatchObject([{ moment: 20 }]);
+        expect(entries()).toMatchObject([{ videoId: VIDEO_ID, markers: 1 }]);
+      });
+
+      it('removes the record after saving it when the last Marker is deleted while the Store is slow', async () => {
+        store.holdWrites = true;
+        player.moment = 10;
+        press('m');
+        press('p');
+        await settle();
+        controller.panelCommand({ type: 'delete', item: 'marker', id: markerId() });
+
+        await releaseWrites();
+
+        expect(store.records.has(VIDEO_ID)).toBe(false);
+      });
+
       it('stays out of the Store when the emptied Video is opened again, without saving it back', async () => {
         player.moment = 10;
         press('m');
@@ -2215,9 +2320,18 @@ describe('Practice Controller', () => {
     });
 
     describe('exporting', () => {
+      /** The files handed to the browser to download. */
+      let saved: LibraryExport[];
+      const save = (file: LibraryExport) => {
+        saved.push(file);
+      };
+      beforeEach(() => {
+        saved = [];
+      });
       const exported = async () => {
-        const result = await controller.exportLibrary();
-        return { ...result!, parsed: JSON.parse(result!.json) };
+        await controller.exportLibrary(save);
+        const file = saved.at(-1)!;
+        return { ...file, parsed: JSON.parse(file.json) };
       };
 
       it('writes every record, Markers and Loops included, as JSON', async () => {
@@ -2257,12 +2371,24 @@ describe('Practice Controller', () => {
         expect((await exported()).filename).toBe('tiny-steps-library-2026-12-03.json');
       });
 
-      it('leaves out Videos with no Markers or Loops, as the Library does', async () => {
+      it('includes records with no Markers or Loops too, though the Library leaves them out', async () => {
         keep(savedRecord({ videoId: OTHER_ID }), savedRecord({ videoId: 'youtube:bbbbbbbbbbb', markers: [], loops: [] }));
 
         const { parsed } = await exported();
 
-        expect(parsed.videos.map((video: VideoRecord) => video.videoId)).toEqual([OTHER_ID]);
+        expect(parsed.videos.map((video: VideoRecord) => video.videoId).sort()).toEqual([OTHER_ID, 'youtube:bbbbbbbbbbb']);
+      });
+
+      it('includes a change still being saved', async () => {
+        store.holdWrites = true;
+        player.moment = 10;
+        press('m');
+
+        const exporting = controller.exportLibrary(save);
+        await releaseWrites();
+        await exporting;
+
+        expect(JSON.parse(saved[0]!.json).videos).toMatchObject([{ videoId: VIDEO_ID, markers: [{ moment: 10 }] }]);
       });
 
       it('works with the panel closed', async () => {
@@ -2271,9 +2397,13 @@ describe('Practice Controller', () => {
         expect((await exported()).parsed.videos).toHaveLength(1);
       });
 
-      it('confirms with a pop-up', async () => {
+      it('confirms with a pop-up once the file has been handed over', async () => {
         keep(savedRecord({ videoId: OTHER_ID }), savedRecord({ videoId: 'youtube:bbbbbbbbbbb' }));
-        await exported();
+        let popupWhileSaving: string | null = 'not saved';
+        await controller.exportLibrary(() => {
+          popupWhileSaving = controller.view().popup;
+        });
+        expect(popupWhileSaving).toBeNull();
         expect(controller.view().popup).toBe('Exported 2 Videos');
 
         store.records.delete('youtube:bbbbbbbbbbb');
@@ -2281,15 +2411,30 @@ describe('Practice Controller', () => {
         expect(controller.view().popup).toBe('Exported 1 Video');
       });
 
-      it('has nothing to write while the Library is empty, and says so', async () => {
-        expect(await controller.exportLibrary()).toBeNull();
+      it('says so when the file cannot be saved', async () => {
+        keep(savedRecord({ videoId: OTHER_ID }));
+
+        await controller.exportLibrary(() => {
+          throw new Error('download blocked');
+        });
+
+        expect(controller.view().popup).toBe('Could not export the Library');
+      });
+
+      it('has nothing to write while the Store is empty, and says so', async () => {
+        await controller.exportLibrary(save);
+
+        expect(saved).toEqual([]);
         expect(controller.view().popup).toBe('Nothing to export yet');
       });
 
       it('says so when the Store cannot be read', async () => {
+        keep(savedRecord({ videoId: OTHER_ID }));
         store.failList = true;
 
-        expect(await controller.exportLibrary()).toBeNull();
+        await controller.exportLibrary(save);
+
+        expect(saved).toEqual([]);
         expect(controller.view().popup).toBe('Could not export the Library');
       });
 
@@ -2297,7 +2442,9 @@ describe('Practice Controller', () => {
         keep(savedRecord({ videoId: OTHER_ID }));
         press('`');
 
-        expect(await controller.exportLibrary()).toBeNull();
+        await controller.exportLibrary(save);
+
+        expect(saved).toEqual([]);
         expect(store.lists).toBe(0);
       });
     });
