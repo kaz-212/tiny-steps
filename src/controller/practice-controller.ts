@@ -144,6 +144,11 @@ function nextName(kind: 'Marker' | 'Loop', items: { name: string }[]): string {
   return `${kind} ${Math.max(0, ...numbers) + 1}`;
 }
 
+/** The number key (1–9) that jumps to the Marker at this place in time order, if it has one. */
+function markerKeyNumber(index: number): number | null {
+  return index < 9 ? index + 1 : null;
+}
+
 function describeLoop(loop: Loop): string {
   return `${formatMoment(loop.start)}–${formatMoment(loop.end)}`;
 }
@@ -531,7 +536,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
         id: marker.id,
         name: marker.name,
         moment: formatMoment(marker.moment),
-        number: index < 9 ? index + 1 : null,
+        number: markerKeyNumber(index),
       })),
       loops: loops.map((loop) => ({
         id: loop.id,
@@ -564,7 +569,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
     return {
       length: player.duration(),
       moment: player.currentTime(),
-      markers: markersInTimeOrder().map((marker, index) => ({ moment: marker.moment, number: index < 9 ? index + 1 : null })),
+      markers: markersInTimeOrder().map((marker, index) => ({ moment: marker.moment, number: markerKeyNumber(index) })),
       loops: loops.map((loop) => ({ start: loop.start, end: loop.end, active: loop.id === activeLoopId })),
     };
   }

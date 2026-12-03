@@ -102,6 +102,7 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 ### Practice Bar
 - [ ] With the tool on and the mouse away from the Video, a 3px strip shows at the Video's bottom edge: playhead, the Active Loop in amber, short Marker ticks, no numbers. With no Loops or Markers it is just the track and playhead.
 - [ ] Move the mouse over the Video: the strip grows into the full bar, sitting just above YouTube's own controls (their play, volume and settings buttons are not covered and still work). Move the mouse off the Video: it shrinks back.
+- [ ] Repeat the previous check in theater mode and in full-screen: YouTube's controls are taller there. If the bar overlaps them, raise `barOffset` in `YOUTUBE_LAYOUT` (`src/ui/overlay.ts`).
 - [ ] Each Marker is a thin tick with its small number (1–9) above it, matching keys `1`–`9` (time order). The tenth and later Markers have a tick but no number. Add and delete Markers (`m`, panel `×`): the ticks follow.
 - [ ] Every Loop is a shaded range and the Active Loop is outlined in amber. `L` moves the outline off and on; making a second Loop moves it. Trim with `,` `.` `<` `>`: the Active Loop's edges visibly move.
 - [ ] With the mouse over the bar, a small readout above it shows the moment under the mouse (and follows it).

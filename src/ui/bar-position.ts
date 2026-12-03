@@ -9,12 +9,12 @@ export interface BarPosition {
   /** The Video's length in seconds. */
   length: number;
   markers: { moment: number }[];
-  /** Whether to snap to a Marker tick within `SNAP_PIXELS`. On if omitted. */
-  snap?: boolean;
+  /** Whether to snap to a Marker tick within `SNAP_PIXELS`. */
+  snap: boolean;
 }
 
 /** The moment under a position on the Practice Bar. The Practice Controller then clamps and applies it. */
-export function momentAtPosition({ x, width, length, markers, snap = true }: BarPosition): number {
+export function momentAtPosition({ x, width, length, markers, snap }: BarPosition): number {
   if (width <= 0 || length <= 0) return 0;
   const pixelsPerSecond = width / length;
   if (snap) {

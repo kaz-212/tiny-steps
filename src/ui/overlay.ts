@@ -106,9 +106,8 @@ export function createOverlay(
       <div class="popup" hidden></div>
     </div>
     <div class="panel" hidden></div>`;
-  // Appended after the panel's element and then the panel moved last, so the panel stays on top of the bar.
-  const practiceBar = createPracticeBar(shadow, onScrub);
-  shadow.append(shadow.querySelector('.panel')!);
+  // The bar goes in just before the panel, so the panel stays above it.
+  const practiceBar = createPracticeBar(shadow, onScrub, shadow.querySelector('.panel'));
 
   const layer = shadow.querySelector<HTMLElement>('.layer')!;
   layer.classList.toggle('badge-center', layout.badge === 'center');
@@ -286,7 +285,9 @@ export function createOverlay(
       layer.style.width = `${rect?.width ?? window.innerWidth}px`;
       layer.style.height = `${rect?.height ?? window.innerHeight}px`;
 
-      practiceBar.render(view.bar, rect, layout.barOffset, pointer);
+      const overVideo =
+        !!rect && pointer !== null && pointer.x >= rect.left && pointer.x <= rect.right && pointer.y >= rect.top && pointer.y <= rect.bottom;
+      practiceBar.render(view.bar, rect, layout.barOffset, overVideo);
 
       badge.hidden = !view.badge;
       moment.textContent = view.badge?.moment ?? 'no Video';

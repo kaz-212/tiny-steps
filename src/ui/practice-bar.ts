@@ -37,14 +37,14 @@ const MINI_HEIGHT = 3;
 export interface PracticeBar {
   /**
    * Draws the bar along the bottom of `video` (null: hidden). `offset` lifts the full bar that far
-   * above the Video's bottom edge, to clear a site's own controls. `pointer` is where the mouse
-   * last was, to tell whether it is over the Video.
+   * above the Video's bottom edge, to clear a site's own controls. The bar is full while the mouse
+   * is `overVideo` (or while dragging), and a minimal strip otherwise.
    */
-  render(view: BarView | null, video: DOMRect | undefined, offset: number, pointer: { x: number; y: number } | null): void;
+  render(view: BarView | null, video: DOMRect | undefined, offset: number, overVideo: boolean): void;
 }
 
 /** The tool's own bar along the bottom of a Video: a minimal strip, grown into the full bar under the mouse. */
-export function createPracticeBar(shadow: ShadowRoot, onScrub: (moment: number) => void): PracticeBar {
+export function createPracticeBar(shadow: ShadowRoot, onScrub: (moment: number) => void, before: Element | null): PracticeBar {
   const style = document.createElement('style');
   style.textContent = STYLE;
   const bar = document.createElement('div');
@@ -55,7 +55,9 @@ export function createPracticeBar(shadow: ShadowRoot, onScrub: (moment: number) 
     <div class="ticks"></div>
     <div class="playhead"></div>
     <div class="hover"></div>`;
-  shadow.append(style, bar);
+  // Just before `before` (the panel), so whatever sits over the Video's corner stays above the bar.
+  shadow.insertBefore(style, before);
+  shadow.insertBefore(bar, before);
 
   const played = bar.querySelector<HTMLElement>('.played')!;
   const loopsLayer = bar.querySelector<HTMLElement>('.loops')!;
@@ -63,7 +65,7 @@ export function createPracticeBar(shadow: ShadowRoot, onScrub: (moment: number) 
   const playhead = bar.querySelector<HTMLElement>('.playhead')!;
   const hover = bar.querySelector<HTMLElement>('.hover')!;
 
-  let current: BarView | null = null;
+  let shown: BarView | null = null;
   let dragging = false;
   /** Where along the bar the mouse is while it is over the bar, in pixels from its left edge. */
   let hoverX: number | null = null;
@@ -78,11 +80,11 @@ export function createPracticeBar(shadow: ShadowRoot, onScrub: (moment: number) 
 
   function momentAt(clientX: number, snap: boolean): number {
     const rect = bar.getBoundingClientRect();
-    return momentAtPosition({ x: clientX - rect.left, width: rect.width, length: current?.length ?? 0, markers: current?.markers ?? [], snap });
+    return momentAtPosition({ x: clientX - rect.left, width: rect.width, length: shown?.length ?? 0, markers: shown?.markers ?? [], snap });
   }
 
   bar.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || !current || current.length <= 0) return;
+    if (event.button !== 0 || !shown || shown.length <= 0) return;
     dragging = true;
     bar.setPointerCapture(event.pointerId);
     // Only a click snaps to a Marker; sweeping along the bar goes where the mouse goes.
@@ -114,8 +116,10 @@ export function createPracticeBar(shadow: ShadowRoot, onScrub: (moment: number) 
       ...view.loops.map((loop) => {
         const element = document.createElement('div');
         element.className = loop.active ? 'loop active' : 'loop';
-        element.style.left = percent(loop.start, view.length);
-        element.style.width = `${((Math.min(loop.end, view.length) - loop.start) / view.length) * 100}%`;
+        // A Loop saved against a longer Video is cut off at this Video's end.
+        const start = Math.min(loop.start, view.length);
+        element.style.left = percent(start, view.length);
+        element.style.width = `${((Math.min(loop.end, view.length) - start) / view.length) * 100}%`;
         return element;
       }),
     );
@@ -136,15 +140,16 @@ export function createPracticeBar(shadow: ShadowRoot, onScrub: (moment: number) 
   }
 
   return {
-    render(view, video, offset, pointer) {
-      current = view;
-      bar.hidden = !view || !video || view.length <= 0;
-      if (!view || !video || view.length <= 0) {
+    render(view, video, offset, overVideo) {
+      shown = view;
+      // Nothing to draw without a Video, or until its length is known.
+      const hidden = !view || !video || view.length <= 0;
+      bar.hidden = hidden;
+      if (hidden) {
         dragging = false;
         hoverX = null;
         return;
       }
-      const overVideo = pointer !== null && pointer.x >= video.left && pointer.x <= video.right && pointer.y >= video.top && pointer.y <= video.bottom;
       const full = overVideo || dragging;
       bar.classList.toggle('full', full);
       bar.classList.toggle('mini', !full);
