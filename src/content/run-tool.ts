@@ -37,19 +37,46 @@ export function runTool(watchVideo: WatchVideo, layout: OverlayLayout) {
     overlay?.render(view, active?.element ?? null);
   }
 
+  // While the tool is off nothing runs but the key listener: the tick and the Active Video finder
+  // start on switch-on and stop on switch-off, so the tool stays out of the site's way.
+  let ticking: ReturnType<typeof setInterval> | null = null;
+  let stopWatching: (() => void) | null = null;
+
+  /** Brings the tick and the finder in line with the tool being on or off. Cheap to call often. */
+  function syncRunning() {
+    const on = controller.view().on;
+    if (on && !ticking) {
+      ticking = setInterval(() => {
+        controller.tick();
+        render();
+      }, TICK_MS);
+      // The finder reports the current Video straight away, so the badge and `Space` work at once.
+      stopWatching = watchVideo((video) => {
+        active = video;
+        void controller.videoChanged(video);
+        render();
+      });
+    } else if (!on && ticking) {
+      clearInterval(ticking);
+      ticking = null;
+      stopWatching?.();
+      stopWatching = null;
+      // The controller forgets the Video on switch-off; so does the page's view of it.
+      active = null;
+    }
+  }
+
   // The key listener goes in first, at document_start, so it sees keys before the site does.
   listenForKeys((press) => {
     const result = controller.keyPress(press);
+    syncRunning();
     // Browsers only allow full-screen during a user action, so it is asked for while handling the key.
     syncFullscreen(controller.view());
     return result;
   }, render);
 
-  watchVideo((video) => {
-    active = video;
-    void controller.videoChanged(video);
-    render();
-  });
+  // On from the start when resuming after opening a Video from the Library.
+  syncRunning();
 
   // `document.documentElement` exists at document_start, but wait for the body so the overlay
   // isn't wiped when the page finishes building.
@@ -72,10 +99,7 @@ export function runTool(watchVideo: WatchVideo, layout: OverlayLayout) {
       layout,
       createChromePanelPositionStore(layout.site),
     );
-    setInterval(() => {
-      controller.tick();
-      render();
-    }, TICK_MS);
+    render();
   };
   if (document.body) start();
   else document.addEventListener('DOMContentLoaded', start, { once: true });
