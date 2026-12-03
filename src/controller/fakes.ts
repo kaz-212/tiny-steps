@@ -38,9 +38,12 @@ export class FakePlayer implements Player {
 
 export class FakeStore implements Store {
   records = new Map<string, VideoRecord>();
-  /** How many times the Store has been asked to load or save, to check it is left alone. */
+  /** How many times the Store has been asked to load, save or list, to check it is left alone. */
   loads = 0;
   saves = 0;
+  lists = 0;
+  /** Makes `list` fail, as a broken Store would. */
+  failList = false;
 
   async load(videoId: string) {
     this.loads++;
@@ -49,6 +52,14 @@ export class FakeStore implements Store {
   async save(record: VideoRecord) {
     this.saves++;
     this.records.set(record.videoId, record);
+  }
+  async remove(videoId: string) {
+    this.records.delete(videoId);
+  }
+  async list() {
+    this.lists++;
+    if (this.failList) throw new Error('Store unavailable');
+    return [...this.records.values()];
   }
 }
 

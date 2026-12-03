@@ -1,4 +1,4 @@
-import type { PanelCommand, PanelView, ViewState } from '../controller/practice-controller';
+import type { LibraryEntry, LibraryExport, LibraryView, PanelCommand, PanelView, ViewState } from '../controller/practice-controller';
 
 const STYLE = `
   :host { all: initial; }
@@ -33,6 +33,13 @@ const STYLE = `
   .panel button:hover { background: #555; }
   .panel button.delete { padding: 3px 6px; opacity: 0.7; }
   .panel .row.active button.activate { color: #f59e0b; }
+  .panel .entry { display: block; margin-bottom: 4px; padding: 4px 6px; border-radius: 6px; color: inherit;
+                  text-decoration: none; background: rgba(255, 255, 255, 0.06); }
+  .panel .entry:hover { background: rgba(255, 255, 255, 0.16); }
+  .panel .entry.current { background: rgba(245, 158, 11, 0.28); }
+  .panel .entry .title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .panel .entry .details { display: block; font-size: 12px; color: #bbb; }
+  .panel .export { margin-top: 6px; }
   [hidden] { display: none; }
 `;
 
@@ -43,13 +50,28 @@ const MIN_ROOM_BELOW = 160;
 /** Space the badge takes at the top of the window, kept clear when the panel has to sit over the Video. */
 const BADGE_HEIGHT = 44;
 
+/** Saves a file the controller made, as a download. */
+function downloadFile({ filename, json }: LibraryExport) {
+  const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export interface Overlay {
   /** Draws the view state over `anchor` (the Video), or over the whole window if there is none. */
   render(view: ViewState, anchor: Element | null): void;
 }
 
 /** The on-page UI: draws the view state in a shadow DOM so the site's styles can't interfere. */
-export function createOverlay(onCommand: (command: PanelCommand) => void): Overlay {
+export function createOverlay(
+  onCommand: (command: PanelCommand) => void,
+  onExport: () => Promise<LibraryExport | null>,
+): Overlay {
   const host = document.createElement('tiny-steps-overlay');
   const shadow = host.attachShadow({ mode: 'open' });
   shadow.innerHTML = `
@@ -78,8 +100,8 @@ export function createOverlay(onCommand: (command: PanelCommand) => void): Overl
 
   /** What the panel currently shows, so it is only rebuilt when something changed (not every tick). */
   let drawnPanel = '';
-  function renderPanel(view: PanelView) {
-    const signature = JSON.stringify(view);
+  function renderPanel(view: PanelView, library: LibraryView | null) {
+    const signature = JSON.stringify([view, library]);
     // Rebuilding would throw away a name being typed; it catches up once the field loses focus.
     if (signature === drawnPanel || shadow.activeElement?.tagName === 'INPUT') return;
     drawnPanel = signature;
@@ -88,7 +110,13 @@ export function createOverlay(onCommand: (command: PanelCommand) => void): Overl
       ...(view.markers.length ? view.markers.map(markerRow) : [empty('No Markers yet: press M')]),
       heading('Loops'),
       ...(view.loops.length ? view.loops.map(loopRow) : [empty('No Loops yet: press [ then ]')]),
+      heading('Library'),
+      ...libraryRows(library),
     );
+  }
+
+  function count(number: number, noun: string): string {
+    return `${number} ${noun}${number === 1 ? '' : 's'}`;
   }
 
   function heading(text: string): HTMLElement {
@@ -161,6 +189,31 @@ export function createOverlay(onCommand: (command: PanelCommand) => void): Overl
     return row;
   }
 
+  function libraryRows(library: LibraryView | null): HTMLElement[] {
+    if (!library || (library.state === 'loading' && library.entries.length === 0)) return [empty('Loading…')];
+    if (library.state === 'failed') return [empty('Could not read the Library')];
+    if (library.entries.length === 0) return [empty('Videos you add a Marker or Loop to appear here')];
+    const exportButton = button('Export', 'export', 'Save the whole Library as a JSON file', () => {
+      void onExport().then((file) => file && downloadFile(file));
+    });
+    return [...library.entries.map(libraryRow), exportButton];
+  }
+
+  function libraryRow(entry: LibraryEntry): HTMLElement {
+    const link = document.createElement('a');
+    link.className = entry.current ? 'entry current' : 'entry';
+    link.href = entry.address;
+    link.title = 'Open this Video';
+    const title = document.createElement('span');
+    title.className = 'title';
+    title.textContent = entry.title;
+    const details = document.createElement('span');
+    details.className = 'details';
+    details.textContent = `${entry.platform} · ${count(entry.markers, 'Marker')}, ${count(entry.loops, 'Loop')} · ${entry.lastOpened}`;
+    link.append(title, details);
+    return link;
+  }
+
   /** Beside the Video if there is room, else below it, so it doesn't cover it; failing both, over its right edge. */
   function placePanel(anchor: DOMRect | undefined) {
     const roomRight = anchor ? window.innerWidth - anchor.right : 0;
@@ -210,7 +263,7 @@ export function createOverlay(onCommand: (command: PanelCommand) => void): Overl
 
       panel.hidden = !view.panel;
       if (view.panel) {
-        renderPanel(view.panel);
+        renderPanel(view.panel, view.library);
         placePanel(rect);
       } else {
         drawnPanel = '';

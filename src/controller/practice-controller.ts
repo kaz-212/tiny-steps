@@ -1,6 +1,6 @@
-import { formatMoment } from './format';
-import { recognizeVideo } from './video-id';
-import type { Clock, Loop, Marker, Player, Store } from './ports';
+import { formatAgo, formatMoment } from './format';
+import { platformOf, recognizeVideo } from './video-id';
+import type { Clock, Loop, Marker, Player, Store, VideoRecord } from './ports';
 
 export interface KeyPress {
   /** `KeyboardEvent.key`, e.g. `` ` ``, ` ` (Space), `m`. */
@@ -34,6 +34,36 @@ export interface PanelView {
   loops: { id: string; name: string; start: string; end: string; active: boolean }[];
 }
 
+/** One Video in the Library. */
+export interface LibraryEntry {
+  videoId: string;
+  /** The Video's title, or its address when the title isn't known. */
+  title: string;
+  /** The site it is on, e.g. "YouTube". */
+  platform: string;
+  markers: number;
+  loops: number;
+  /** When it was last opened, e.g. "3 days ago". */
+  lastOpened: string;
+  /** Where to open it: the address it was last opened at. */
+  address: string;
+  /** True for the Video on the page now. */
+  current: boolean;
+}
+
+/** The Library as the panel shows it: every Video with a Marker or Loop, most recently opened first. */
+export interface LibraryView {
+  /** `loading` until the Store answers; `failed` if it couldn't be read. */
+  state: 'loading' | 'ready' | 'failed';
+  entries: LibraryEntry[];
+}
+
+/** The Library written out as a file. The format is JSON so that an import can be added later. */
+export interface LibraryExport {
+  filename: string;
+  json: string;
+}
+
 export interface ViewState {
   /** The badge on the Video; null while the tool is off. */
   badge: { moment: string | null; speed: string | null; loop: string | null; gap: string | null } | null;
@@ -41,6 +71,8 @@ export interface ViewState {
   popup: string | null;
   /** The panel; null while it is closed or the tool is off. */
   panel: PanelView | null;
+  /** The Library, shown in the panel; null whenever the panel is. */
+  library: LibraryView | null;
   /** The recognised Video, or null if the address isn't a Video. */
   videoId: string | null;
 }
@@ -61,6 +93,12 @@ export interface PracticeController {
   videoChanged(video: VideoOnPage | null): Promise<void>;
   /** Applies a change from the panel. Ignored while the tool is off. */
   panelCommand(command: PanelCommand): void;
+  /**
+   * Gathers every Video in the Library, Markers and Loops included, into a file for the UI to save.
+   * Resolves to null (with a pop-up saying why) if there is nothing to write or the Store can't be read,
+   * and to null while the tool is off.
+   */
+  exportLibrary(): Promise<LibraryExport | null>;
   /** Call often (every ~25ms): it keeps the badge and pop-ups current and repeats the Active Loop. */
   tick(): void;
   view(): ViewState;
@@ -72,6 +110,8 @@ export interface PracticeControllerDeps {
 }
 
 const POPUP_MS = 2000;
+const EXPORT_FORMAT = 'tiny-steps-library';
+const EXPORT_VERSION = 1;
 /** Nudge sizes in seconds, by lower-cased key. Z and X take the larger step with Shift. */
 const NUDGES: Record<string, (shift: boolean) => number> = {
   a: () => -0.1,
@@ -106,6 +146,11 @@ function nextName(kind: 'Marker' | 'Loop', items: { name: string }[]): string {
   const pattern = new RegExp(`^${kind} (\\d+)$`);
   const numbers = items.map((item) => Number(pattern.exec(item.name)?.[1] ?? 0));
   return `${kind} ${Math.max(0, ...numbers) + 1}`;
+}
+
+/** The records that make up the Library: those with a Marker or Loop, most recently opened first. */
+function libraryRecords(records: VideoRecord[]): VideoRecord[] {
+  return records.filter((record) => record.markers.length + record.loops.length > 0).sort((a, b) => b.lastOpened - a.lastOpened);
 }
 
 function describeLoop(loop: Loop): string {
@@ -147,6 +192,10 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
   let savedTitle: string | null = null;
   let popup: { message: string; until: number } | null = null;
   let panelOpen = false;
+  /** The Library's records, read from the Store only while the panel is open. */
+  let library: { state: LibraryView['state']; records: VideoRecord[] } | null = null;
+  /** Changes whenever the Library is read or dropped, so a late answer can tell it is out of date. */
+  let libraryToken = 0;
 
   function activeLoop(): Loop | undefined {
     return loops.find((loop) => loop.id === activeLoopId);
@@ -223,24 +272,68 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
     showPopup(`Speed ${clamped}%`);
   }
 
+  /** Reads the Library from the Store. Keeps showing what it has meanwhile, so the list doesn't flicker. */
+  function refreshLibrary() {
+    if (!panelOpen) return;
+    const token = ++libraryToken;
+    store.list().then(
+      (records) => {
+        if (token === libraryToken) library = { state: 'ready', records };
+      },
+      () => {
+        if (token === libraryToken) library = { state: 'failed', records: [] };
+      },
+    );
+  }
+
+  function openPanel() {
+    panelOpen = true;
+    library = { state: 'loading', records: [] };
+    refreshLibrary();
+  }
+
+  function closePanel() {
+    panelOpen = false;
+    library = null;
+    libraryToken++;
+  }
+
+  function libraryView(): LibraryView | null {
+    if (!library) return null;
+    const entries = libraryRecords(library.records).map((record) => ({
+      videoId: record.videoId,
+      title: record.title ?? record.address,
+      platform: platformOf(record.videoId),
+      markers: record.markers.length,
+      loops: record.loops.length,
+      lastOpened: formatAgo(record.lastOpened, clock.now()),
+      address: record.address,
+      current: record.videoId === videoId,
+    }));
+    return { state: library.state, entries };
+  }
+
   /**
    * `freshTitle` re-reads the title from the page. Skip it when the page may not have caught up
    * with the address yet (just after navigating), keeping the title already saved.
    */
   function saveRecord({ freshTitle }: { freshTitle: boolean }) {
     if (!videoId) return;
-    hasRecord = true;
     if (freshTitle) savedTitle = readTitle?.() ?? savedTitle;
-    store
-      .save({
-        videoId,
-        address,
-        title: savedTitle,
-        lastOpened: clock.now(),
-        markers,
-        loops,
-      })
-      .catch(() => showPopup("Could not save this Video's Markers and Loops"));
+    // A Video with nothing left leaves the Library: its record goes, not just its Markers and Loops.
+    const empty = markers.length === 0 && loops.length === 0;
+    hasRecord = !empty;
+    const written = empty
+      ? store.remove(videoId)
+      : store.save({
+          videoId,
+          address,
+          title: savedTitle,
+          lastOpened: clock.now(),
+          markers,
+          loops,
+        });
+    written.then(refreshLibrary, () => showPopup("Could not save this Video's Markers and Loops"));
   }
 
   /** Forgets the current Video's Markers and Loops and abandons any load in flight. */
@@ -481,7 +574,7 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
         if (!on) {
           resetSpeed(player);
           gapSeconds = 0;
-          panelOpen = false;
+          closePanel();
           unloadSaved();
         } else {
           void loadSaved();
@@ -489,7 +582,7 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
         return { handled: true };
       }
       if (on && key.toLowerCase() === 'p') {
-        if (!repeat) panelOpen = !panelOpen;
+        if (!repeat) (panelOpen ? closePanel : openPanel)();
         return { handled: true };
       }
       if (on && player && key === ' ') {
@@ -569,6 +662,26 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
     panelCommand(command) {
       if (on) withSaved((target) => applyPanelCommand(target, command));
     },
+    async exportLibrary() {
+      if (!on) return null;
+      let records: VideoRecord[];
+      try {
+        records = libraryRecords(await store.list());
+      } catch {
+        showPopup('Could not export the Library');
+        return null;
+      }
+      if (records.length === 0) {
+        showPopup('Nothing to export yet');
+        return null;
+      }
+      const now = new Date(clock.now()).toISOString();
+      showPopup(`Exported ${records.length} Video${records.length === 1 ? '' : 's'}`);
+      return {
+        filename: `tiny-steps-library-${now.slice(0, 10)}.json`,
+        json: JSON.stringify({ format: EXPORT_FORMAT, version: EXPORT_VERSION, exportedAt: now, videos: records }, null, 2),
+      };
+    },
     tick() {
       expirePopup();
       const loop = activeLoop();
@@ -581,6 +694,7 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
         : null,
       popup: popup?.message ?? null,
       panel: on && panelOpen ? panelView() : null,
+      library: on && panelOpen ? libraryView() : null,
       videoId,
     }),
   };

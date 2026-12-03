@@ -9,12 +9,27 @@ export function createChromeStore(): Store {
     async load(videoId) {
       const key = KEY_PREFIX + videoId;
       const stored = await browser.storage.local.get(key);
-      const record = stored[key] as (Omit<VideoRecord, 'loops'> & { loops?: VideoRecord['loops'] }) | undefined;
-      // Records saved before Loops existed have no `loops`.
-      return record && { ...record, loops: record.loops ?? [] };
+      return withLoops(stored[key]);
     },
     async save(record) {
       await browser.storage.local.set({ [KEY_PREFIX + record.videoId]: record });
     },
+    async remove(videoId) {
+      await browser.storage.local.remove(KEY_PREFIX + videoId);
+    },
+    async list() {
+      const stored = await browser.storage.local.get(null);
+      return Object.entries(stored)
+        .filter(([key]) => key.startsWith(KEY_PREFIX))
+        .map(([, record]) => withLoops(record)!);
+    },
   };
+}
+
+type StoredRecord = Omit<VideoRecord, 'loops'> & { loops?: VideoRecord['loops'] };
+
+/** Records saved before Loops existed have no `loops`. */
+function withLoops(record: unknown): VideoRecord | undefined {
+  const stored = record as StoredRecord | undefined;
+  return stored && { ...stored, loops: stored.loops ?? [] };
 }

@@ -31,7 +31,7 @@ export interface Loop {
   end: number;
 }
 
-/** Everything saved for one Video. The Library is filled in by a later ticket. */
+/** Everything saved for one Video. */
 export interface VideoRecord {
   videoId: string;
   /** The address the Video was last opened at. */
@@ -48,6 +48,10 @@ export interface VideoRecord {
 export interface Store {
   load(videoId: string): Promise<VideoRecord | undefined>;
   save(record: VideoRecord): Promise<void>;
+  /** Forgets a Video's record. Does nothing if there isn't one. */
+  remove(videoId: string): Promise<void>;
+  /** Every saved record, in no particular order. */
+  list(): Promise<VideoRecord[]>;
 }
 
 /** Wall-clock time. A Gap needs it because the Player's own time doesn't move while paused. */

@@ -31,3 +31,11 @@ function youTubeId(host: string, url: URL): string | null {
 
   return candidate && YOUTUBE_ID.test(candidate) ? candidate : null;
 }
+
+const PLATFORM_NAMES: Record<string, string> = { youtube: 'YouTube', instagram: 'Instagram' };
+
+/** The site a Video ID belongs to, as shown to the musician: "youtube:dQw4w9WgXcQ" → "YouTube". */
+export function platformOf(videoId: string): string {
+  const platform = videoId.split(':')[0] ?? '';
+  return PLATFORM_NAMES[platform] ?? platform;
+}
