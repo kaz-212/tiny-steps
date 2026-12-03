@@ -1,4 +1,5 @@
 import type { KeyPress, KeyResult } from '../controller/practice-controller';
+import { isTypingTarget } from './event-source';
 
 /**
  * Listens for key presses before the page does, and keeps any key the controller handled from
@@ -37,16 +38,6 @@ export function listenForKeys(
     window.removeEventListener('keydown', onKeyDown, { capture: true });
     window.removeEventListener('keyup', onKeyUp, { capture: true });
   };
-}
-
-function isTypingTarget(event: KeyboardEvent): boolean {
-  // composedPath()[0] sees through shadow DOM, where `event.target` is retargeted to the host.
-  const path = event.composedPath();
-  // Keys pressed in our own panel (typing a name, or Space/Enter on a focused button) belong to it.
-  if (path.some((node) => node instanceof Element && node.localName === 'tiny-steps-overlay')) return true;
-  const target = path[0];
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || target.matches('input, textarea, select');
 }
 
 /** Backtick is a dead key on some layouts (event.key === 'Dead'), so go by the physical key. */
