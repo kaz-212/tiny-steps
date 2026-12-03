@@ -19,7 +19,10 @@ The existing tools don't fit. The best-known extension charges for the feature I
 - **What I see:**
   - a small badge on the Video shows the current moment, Speed, Active Loop and Gap;
   - short pop-ups confirm each action;
-  - `P` opens a panel on the page. It lists the current Video's Markers and Loops (rename, delete, jump, activate) and the **Library** of every Video I've practised, with links back to each one.
+  - `P` opens a panel on the page. It lists the current Video's Markers and Loops (rename, delete, jump, activate) and the **Library** of every Video I've practised, with links back to each one. I can drag it wherever I like;
+  - a **Practice Bar** along the bottom of the Video shows where the Markers and Loops are, and I can click or drag on it to move through the Video (Instagram has no bar of its own);
+  - a `?` button on the badge (or the `?` key) shows a **Legend** of every key;
+  - `F` puts the Video in full-screen with everything else on the page hidden, so I can see the player's hands clearly.
 - **What it remembers:** Markers and Loops are saved on my machine for each Video, so they're there when I come back. Everything can be exported to a file as a backup.
 
 ## User Stories
@@ -111,6 +114,44 @@ The existing tools don't fit. The best-known extension charges for the feature I
 59. As a musician, I want a pop-up saying no Video was found when I switch the tool on and there's nothing to control, so that I'm not left confused.
 60. As a musician, I want the tool's keys to override the site's own shortcuts while it's on (e.g. YouTube's `M` to mute and `1`–`9` to jump), so that each key does exactly one thing.
 
+### Practice Bar
+
+61. As a musician, I want a Practice Bar along the bottom of the Video whenever the tool is on, so that I can see and reach any moment of an Instagram Video, which has no bar of its own.
+62. As a musician, I want the Practice Bar on YouTube too, so that both sites show my Markers and Loops the same way.
+63. As a musician, I want each Marker drawn as a thin tick with its small number (1–9) above it, so that I can see where my Markers are and which number key reaches each one.
+64. As a musician, I want every Loop drawn as a shaded range and the Active Loop outlined, so that I can see what's repeating and watch its edges move as I trim them.
+65. As a musician, I want the Practice Bar to shrink to a 3px strip (playhead, Active Loop, Marker ticks; no numbers) when the mouse isn't over the Video, so that it doesn't cover the player but I still see where things are.
+66. As a musician, I want the full Practice Bar to show the moment under the mouse, so that I know where a click will land.
+67. As a musician, I want to click or drag on the Practice Bar to move through the Video, so that I don't have to wait for it to play to the part I want.
+68. As a musician, I want a click close to a Marker tick to land exactly on that Marker, so that I can reach a Marker with the mouse as precisely as with its number key.
+69. As a musician, I want moving past the Active Loop's end with the Practice Bar to switch the Loop off, like any other jump, so that the bar and the keys follow the same rule.
+70. As a musician, I want clicks on the Practice Bar never to reach the site, so that scrubbing an Instagram Reel doesn't also pause or mute it.
+71. As a musician, I want the full Practice Bar to sit just above YouTube's own controls, so that YouTube's volume and settings buttons stay usable.
+
+### Legend
+
+72. As a musician, I want a small `?` button at the end of the badge, so that it's obvious where to find the keys.
+73. As a musician, I want the `?` button or the `?` key to show and hide a Legend of every key, grouped into Playback, Markers, Loops and View, so that I don't have to remember them all.
+74. As a musician, I want the Legend to say that `?` hides it again, so that I know how to get rid of it.
+75. As a musician, I want switching the tool on to show "Press ? for keys, P for the panel", so that I learn both straight away.
+
+### Full-screen
+
+76. As a musician, I want `F` to put the Video in full-screen, so that small Reels are big enough to see where the player puts their fingers.
+77. As a musician, I want everything except the Video and the tool's own badge, pop-ups, Practice Bar, Legend and panel hidden in full-screen (no likes, captions, titles or site controls), so that nothing distracts from the player.
+78. As a musician, I want the Video as large as the screen allows, letterboxed on black, so that I see as much detail as possible.
+79. As a musician, I want the Video to shrink to the screen width minus the panel's width while the panel is open in full-screen, with the panel beside it, so that the panel never covers the Video.
+80. As a musician, I want the page not to scroll while in full-screen, so that a stray mouse-wheel doesn't move Instagram to the next Reel.
+81. As a musician, I want `F` again, `Esc`, switching the tool off, or the Video changing to end full-screen, so that I'm never stuck in full-screen or looking at the wrong thing.
+
+### Moving the panel
+
+82. As a musician, I want to drag the panel by a slim header strip, so that I can put it where it doesn't get in my way.
+83. As a musician, I want the panel to stay where I put it for every Video on that site, across reloads, so that I don't have to move it each time.
+84. As a musician, I want the panel always kept inside the window when the window shrinks, so that I can't lose it off-screen.
+85. As a musician, I want double-clicking the header to put the panel back where it goes on its own, so that I can undo a bad drag.
+86. As a musician, I want the panel placed automatically, not draggable, in full-screen, so that it always sits beside the Video there.
+
 ## Implementation Decisions
 
 - **Form:** a Chrome extension (Manifest V3) written in TypeScript and built with WXT. It is loaded unpacked into my own Chrome and never published to the Chrome Web Store.
@@ -142,7 +183,27 @@ The existing tools don't fit. The best-known extension charges for the feature I
     - its Loops (ID, name, start, end).
 
     The Library is every record with at least one Marker or Loop. Export writes all records to a JSON file.
-  - **On-page UI:** the badge, pop-ups and the `P` panel, drawn inside a shadow DOM so the site's styles can't interfere. It only renders the view state and sends panel commands back to the controller.
+  - **On-page UI:** the badge, pop-ups, the `P` panel, the Practice Bar and the Legend, drawn inside a shadow DOM so the site's styles can't interfere. It only renders the view state and sends panel commands back to the controller.
+- **Practice Bar:**
+  - The controller's view state carries what the bar needs: the Video's length, the current moment, the Markers' moments and numbers, and every Loop's start and end with which one is active.
+  - A click or drag on the bar is a new controller input, "scrub to moment". It follows the same rules as a jump: clamped to the Video, and switching the Active Loop off when it lands past the end.
+  - The bar itself turns a pixel position into a moment, including snapping to a Marker tick within a few pixels. Snapping is pixel-based, so it belongs to the UI, not the controller.
+  - The bar stops its pointer events from reaching the site, so Instagram doesn't treat a click as pause or mute.
+  - The layout says where the full bar sits: just above YouTube's own controls, or at the bottom edge on Instagram.
+- **Legend:**
+  - `?` (matched by character, not by physical key) and the badge's `?` button toggle a Legend flag in the view state.
+  - The Legend's rows come from the controller's own keymap, so the Legend can't drift from what the keys do.
+  - The badge's `?` button is the only clickable part of the badge. Its clicks don't reach the site.
+- **Full-screen:**
+  - `F` toggles a full-screen flag in the view state. The controller clears it on switch-off and on a Video change. A new controller input, "full-screen ended", clears it when the browser leaves full-screen some other way (`Esc`).
+  - The content script asks the browser for full-screen while it handles the key press, because browsers only allow it during a user action.
+  - A `<video>` element can't hold the overlay, so full-screen goes to the Video's parent element. While in full-screen, a stylesheet hides everything in that element except the `<video>` and the overlay (`visibility: hidden` on the rest, which also stops hidden elements catching clicks), and stretches the `<video>` to fill the space with `object-fit: contain` on black.
+  - With the panel open, the Video's space is the screen width minus the panel's width.
+  - Scrolling (wheel and scroll keys) is blocked while in full-screen.
+- **Panel position:**
+  - Dragging the header sets a position the overlay remembers in `chrome.storage.local`, one per site. It isn't part of a Video's record, and the controller doesn't know about it.
+  - The position is clamped to the window on render. Double-clicking the header forgets it.
+  - The remembered position is ignored in full-screen.
 - **Keymap (only active while the tool is on, except `` ` ``):**
 
   | Key | Action |
@@ -161,6 +222,8 @@ The existing tools don't fit. The best-known extension charges for the feature I
   | `Z` / `X` | Nudge −1s / +1s (`Shift`: 5s) |
   | `-` / `=` | Speed −5% / +5% (range 25%–150%) |
   | `G` | Gap: 0 → 1 → 2 → 3s → 0 |
+  | `?` | show / hide the Legend |
+  | `F` | full-screen on / off |
 
 - **What's saved and what isn't:** Markers and Loops are saved per Video. Speed, Gap and the tool's on/off state are not saved. Gap carries across Videos while the tool is on in a tab; Speed resets to 100% for each new Video.
 - **Layout:** keyboard-only by default, with the badge and pop-ups. The full panel is our own panel drawn on the page, opened with `P`, not Chrome's built-in side panel. Chrome's built-in side panel needs a modifier shortcut and can't easily be closed by the extension.
@@ -188,9 +251,13 @@ The existing tools don't fit. The best-known extension charges for the feature I
   - auto-names after a delete;
   - recognising the same Video across every supported address form, and that a Video with Markers in the Store reappears on revisit;
   - Library entry and removal;
-  - export contents.
+  - export contents;
+  - the Practice Bar's view state (length, moment, Markers with numbers, Loops with the active one);
+  - scrubbing: clamping, and switching the Active Loop off past its end;
+  - `?` toggling the Legend, and the Legend listing every key in the keymap;
+  - `F` toggling full-screen, and full-screen ending on switch-off, a Video change, and "full-screen ended".
 - **Test runner:** Vitest. There's no earlier test code to follow; this is a new repo, so these tests set the pattern.
-- **Checked by hand, not tested automatically:** the Active Video finder on both sites, the Player adapter, the key listener's capture and blocking against the real sites, the storage adapter, the shadow-DOM UI, and the WXT setup. A short manual checklist per site goes in the repo: switch on, Marker, Loop with Gap, Speed, panel, scrolling to the next Reel, revisiting a Video.
+- **Checked by hand, not tested automatically:** the Active Video finder on both sites, the Player adapter, the key listener's capture and blocking against the real sites, the storage adapter, the shadow-DOM UI (including the Practice Bar's drawing, hover and snapping, and dragging the panel), full-screen against the real sites, and the WXT setup. A short manual checklist per site goes in the repo: switch on, Marker, Loop with Gap, Speed, panel, scrolling to the next Reel, revisiting a Video, scrubbing with the Practice Bar, the Legend, full-screen, and dragging the panel.
 
 ## Out of Scope
 
@@ -203,6 +270,8 @@ The existing tools don't fit. The best-known extension charges for the feature I
 - Browsers other than Chrome; publishing to the Chrome Web Store.
 - Sites other than YouTube and Instagram, even though other sites using a plain `<video>` element might happen to work.
 - Mobile.
+- Drawing Markers onto the site's own progress bar; the Practice Bar is the tool's own bar on both sites.
+- A larger view inside the window that isn't browser full-screen.
 
 ## Further Notes
 
@@ -216,4 +285,5 @@ The existing tools don't fit. The best-known extension charges for the feature I
   - a Video leaves the Library when it's emptied;
   - Shorts, embed and `/reels/` addresses count as the same Video.
 - **Layout prototype:** a throwaway layout prototype (three variants: overlay, side panel, keyboard-only) exists locally and isn't committed yet. It settled the "keyboard-only + `P` panel" decision.
-- **Vocabulary:** see `CONTEXT.md` (Video, Library, Marker, Loop, Active Loop, Gap, Pre-roll, Speed, Nudge).
+- **Vocabulary:** see `CONTEXT.md` (Video, Library, Marker, Loop, Active Loop, Gap, Pre-roll, Speed, Nudge, Practice Bar, Legend).
+- **Practice Bar, Legend, full-screen and panel dragging** (stories 61–86) were added after the first version shipped. A mockup of the Practice Bar's placement and of full-screen with the panel was agreed in conversation, but it isn't committed.

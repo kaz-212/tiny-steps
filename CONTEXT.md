@@ -39,3 +39,11 @@ _Avoid_: Tempo (reserved for the music's own BPM), rate
 **Nudge**:
 A small, fixed-size jump backward or forward from the current moment.
 _Avoid_: Skip, seek, scrub
+
+**Practice Bar**:
+The tool's own bar along the bottom of a Video, showing the playhead, Markers and Loops. Clicking or dragging on it (scrubbing) moves to that moment.
+_Avoid_: Progress bar, seek bar, timeline (those are the site's own)
+
+**Legend**:
+The card listing every key the tool responds to, shown and hidden with `?`.
+_Avoid_: Help, cheat sheet, shortcuts
