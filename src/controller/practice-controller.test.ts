@@ -2488,7 +2488,7 @@ describe('Practice Controller', () => {
         expect(store.records.has(OTHER_ID)).toBe(true);
       });
 
-      it('lands after a change still being saved, so the record ends up gone', async () => {
+      it('waits for a save still being written, so the record ends up gone', async () => {
         store.holdWrites = true;
         player.moment = 10;
         press('m');
@@ -2514,6 +2514,24 @@ describe('Practice Controller', () => {
         expect(controller.view().popup).toBe('Could not remove the Video from the Library');
         expect(entries().map((entry) => entry.videoId)).toEqual([OTHER_ID]);
         expect(store.records.has(OTHER_ID)).toBe(true);
+      });
+
+      it('brings back the Markers and Loops of the Video on the page when the Store cannot remove it', async () => {
+        player.moment = 10;
+        press('m');
+        makeLoop(4, 6);
+        press('p');
+        await settle();
+        store.failRemove = true;
+
+        removeVideo(VIDEO_ID);
+        await settle();
+
+        expect(controller.view().popup).toBe('Could not remove the Video from the Library');
+        expect(controller.view().panel!.markers).toHaveLength(1);
+        expect(controller.view().panel!.loops).toHaveLength(1);
+        expect(entries()).toMatchObject([{ videoId: VIDEO_ID, markers: 1, loops: 1 }]);
+        expect(store.records.get(VIDEO_ID)?.markers).toHaveLength(1);
       });
 
       it('lets a Video whose removal failed be removed again', async () => {

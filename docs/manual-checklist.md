@@ -111,8 +111,8 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 - [ ] Click an entry for another Video: the browser goes to that Video.
 - [ ] With the tool off, click an entry, then switch the tool on there: its Markers and Loops are there.
 - [ ] Delete a Video's last Marker (with no Loops): it leaves the Library at once. With a Loop left, it stays; delete that too and it leaves. In extension storage, its `video:` record is gone. Add a Marker again: it is back.
-- [ ] Each Library entry has a "×" at its right. Click it on an entry for another Video: it turns red and reads "Remove?", and nothing is removed yet. Click anywhere else in the panel (or close the panel): it goes back to "×". Click "×" then "Remove?": the entry leaves the Library at once and its `video:` record is gone from extension storage. Other entries are untouched.
-- [ ] Clicking "×" or "Remove?" does not open the Video, and does not pause or otherwise affect the one on the page. Ctrl/Cmd-click and middle-click on the entry's title still open it in a new tab.
+- [ ] Each Library entry has a "×" at its right. Click it on an entry for another Video: the entry leaves the Library at once and its `video:` record is gone from extension storage. Other entries are untouched.
+- [ ] Clicking "×" does not open the Video, and does not pause or otherwise affect the one on the page. Ctrl/Cmd-click and middle-click on the entry's title still open it in a new tab.
 - [ ] Remove the entry of the Video you are on: the Markers and Loops lists empty, the Practice Bar's ticks and Loop go, and an Active Loop stops repeating. Press `m`: "Marker 1" is added and the Video is back in the Library with 1 Marker. Reload and switch on: only that Marker is there.
 - [ ] Remove a Video you have just given a Marker, then reload that page and switch on: it has no Markers or Loops.
 - [ ] With nothing in the Library the section reads "Videos you add a Marker or Loop to appear here" and still has an Export button. With the Store empty (fresh install, or clear extension storage), clicking it shows "Nothing to export yet" and nothing downloads.

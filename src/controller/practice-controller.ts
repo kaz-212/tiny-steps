@@ -20,16 +20,21 @@ export interface KeyResult {
 
 type ItemKind = 'marker' | 'loop';
 
-/** A change the musician makes from the panel. Markers and Loops are named by their IDs. */
-export type PanelCommand =
+/** A change the musician makes from the panel to the current Video. Markers and Loops are named by their IDs. */
+type VideoCommand =
   | { type: 'rename'; item: ItemKind; id: string; name: string }
   | { type: 'delete'; item: ItemKind; id: string }
   /** Jump to a Marker. */
   | { type: 'jump'; id: string }
   /** Make a Loop the Active Loop. */
-  | { type: 'activate'; id: string }
+  | { type: 'activate'; id: string };
+
+/** A change the musician makes from the panel to the Library. */
+type LibraryCommand =
   /** Take a Video out of the Library for good, with every Marker and Loop saved for it. Works whether or not that Video is on the page. */
   | { type: 'removeVideo'; videoId: string };
+
+export type PanelCommand = VideoCommand | LibraryCommand;
 
 /** What the panel lists for the current Video. Times are already formatted. */
 export interface PanelView {
@@ -409,9 +414,16 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
       savedState = 'loaded';
     }
     // The row goes at once; the refresh below puts it back if the Store could not remove it.
-    if (library?.state === 'ready') library = { state: 'ready', records: library.records.filter((record) => record.videoId !== removedId) };
+    if (library?.state === 'ready') {
+      const remaining = library.records.filter((record) => record.videoId !== removedId);
+      library = { state: 'ready', records: remaining };
+    }
     write(() => store.remove(removedId))
-      .catch(() => showPopup('Could not remove the Video from the Library'))
+      .catch(() => {
+        showPopup('Could not remove the Video from the Library');
+        // The page let go of the Video's Markers and Loops, but the Store still has them: read them back, so the two match.
+        return writes.then(() => (removedId === videoId ? loadSaved() : undefined));
+      })
       .finally(refreshLibrary);
   }
 
@@ -607,7 +619,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
     showPopup(`${loop.name} on`);
   }
 
-  function applyPanelCommand(player: Player, command: Exclude<PanelCommand, { type: 'removeVideo' }>) {
+  function applyPanelCommand(player: Player, command: VideoCommand) {
     if (command.type === 'rename') return renameItem(command.item, command.id, command.name);
     if (command.type === 'delete') return deleteItem(command.item, command.id);
     if (command.type === 'activate') return activateLoop(player, command.id);

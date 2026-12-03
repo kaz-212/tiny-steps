@@ -107,7 +107,7 @@ The existing tools don't fit. The best-known extension charges for the feature I
 55. As a musician, I want to click a Library entry to open that Video, so that I can get back to a piece in one click.
 56. As a musician, I want a Video removed from the Library once its last Marker and Loop are deleted, so that the Library only holds Videos I'm actually working on.
 57. As a musician, I want to export my whole Library, Markers and Loops included, to a file, so that I have a backup if I remove the extension or switch laptops.
-87. As a musician, I want to remove a Video from the Library, with all its Markers and Loops, so that a Video I'm done with, or added by mistake, doesn't stay in my list. Because it can't be undone, it asks me to click a second time.
+87. As a musician, I want to remove a Video from the Library, with all its Markers and Loops, so that a Video I'm done with, or added by mistake, doesn't stay in my list.
 
 ### Site specifics
 
@@ -283,8 +283,9 @@ The existing tools don't fit. The best-known extension charges for the feature I
 - **Defaults chosen while writing this spec,** not discussed explicitly:
   - Speed resets to 100% on Video change and on switch-off;
   - moving past the end switches the Active Loop off;
-  - a Video leaves the Library when it's emptied, or when I remove it from the Library (the panel asks for a second click first);
+  - a Video leaves the Library when it's emptied, or when I remove it from the Library;
   - Shorts, embed and `/reels/` addresses count as the same Video.
+- **Removing a Video from the Library** only reaches the tab it is done in. Another tab with the tool on for the same Video still holds its Markers and Loops, and saves them again on its next change.
 - **Layout prototype:** a throwaway layout prototype (three variants: overlay, side panel, keyboard-only) exists locally and isn't committed yet. It settled the "keyboard-only + `P` panel" decision.
 - **Vocabulary:** see `CONTEXT.md` (Video, Library, Marker, Loop, Active Loop, Gap, Pre-roll, Speed, Nudge, Practice Bar, Legend).
 - **Practice Bar, Legend, full-screen and panel dragging** (stories 61–86) were added after the first version shipped. A mockup of the Practice Bar's placement and of full-screen with the panel was agreed in conversation, but it isn't committed.

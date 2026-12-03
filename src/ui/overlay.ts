@@ -60,8 +60,6 @@ const STYLE = `
   .panel .library-row:hover { background: rgba(255, 255, 255, 0.16); }
   .panel .library-row.current { background: rgba(245, 158, 11, 0.28); }
   .panel .entry { display: block; flex: 1; min-width: 0; padding: 4px 6px; color: inherit; text-decoration: none; }
-  .panel button.remove-confirm { background: #b91c1c; }
-  .panel button.remove-confirm:hover { background: #dc2626; }
   .panel .entry .title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .panel .entry .details { display: block; font-size: 12px; color: #bbb; }
   .panel .export { margin-top: 6px; }
@@ -178,18 +176,6 @@ export function createOverlay(
 
   // Keys typed into the panel (renaming) belong to the panel: keep them from the site's own shortcuts.
   for (const type of ['keydown', 'keyup', 'keypress']) panel.addEventListener(type, (event) => event.stopPropagation());
-  /** The Video whose "×" in the Library has been clicked once and now asks "Remove?"; null if none. */
-  let confirmingRemoval: string | null = null;
-  // Removing a Video can't be undone, so it takes a second click. Any other click in the panel withdraws the question.
-  panel.addEventListener(
-    'click',
-    (event) => {
-      if (confirmingRemoval === null || (event.target as Element).closest('button.remove-confirm')) return;
-      confirmingRemoval = null;
-      drawnPanel = '';
-    },
-    true,
-  );
   // Clicking a button shouldn't take keyboard focus, so the tool's keys keep working afterwards.
   panel.addEventListener('mousedown', (event) => {
     if ((event.target as Element).closest('button')) event.preventDefault();
@@ -362,23 +348,9 @@ export function createOverlay(
     // A button can't go inside the link (it would open the Video), so the two sit side by side in a row.
     const row = document.createElement('div');
     row.className = entry.current ? 'library-row current' : 'library-row';
-    row.append(link, removeButton(entry));
+    const remove = button('×', 'delete', 'Remove this Video from the Library', () => onCommand({ type: 'removeVideo', videoId: entry.videoId }));
+    row.append(link, remove);
     return row;
-  }
-
-  /** "×" asks first, then "Remove?" does it: the Video's Markers and Loops are lost with it. */
-  function removeButton({ videoId }: LibraryEntry): HTMLButtonElement {
-    const confirming = confirmingRemoval === videoId;
-    return button(
-      confirming ? 'Remove?' : '×',
-      confirming ? 'delete remove-confirm' : 'delete',
-      confirming ? 'Click again to remove this Video, with all its Markers and Loops' : 'Remove this Video from the Library',
-      () => {
-        confirmingRemoval = confirming ? null : videoId;
-        drawnPanel = '';
-        if (confirming) onCommand({ type: 'removeVideo', videoId });
-      },
-    );
   }
 
   /** Where the musician dragged the panel to; null until they do (and after a reset). */
@@ -543,7 +515,6 @@ export function createOverlay(
         placePanel(rect);
       } else {
         drawnPanel = '';
-        confirmingRemoval = null;
       }
     },
   };
