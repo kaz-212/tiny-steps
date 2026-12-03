@@ -1,3 +1,4 @@
+import { pluralize } from '../controller/format';
 import type { LibraryEntry, LibraryExport, LibraryView, PanelCommand, PanelView, ViewState } from '../controller/practice-controller';
 
 const STYLE = `
@@ -43,6 +44,8 @@ const STYLE = `
   [hidden] { display: none; }
 `;
 
+/** How long the download's temporary address lives, so the browser has started the download. */
+const DOWNLOAD_URL_MS = 1000;
 const PANEL_WIDTH = 300;
 const PANEL_GAP = 8;
 /** Room needed under the Video to put the panel there. */
@@ -59,7 +62,7 @@ function downloadFile({ filename, json }: LibraryExport) {
   document.body.append(link);
   link.click();
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_MS);
 }
 
 export interface Overlay {
@@ -113,10 +116,6 @@ export function createOverlay(
       heading('Library'),
       ...libraryRows(library),
     );
-  }
-
-  function count(number: number, noun: string): string {
-    return `${number} ${noun}${number === 1 ? '' : 's'}`;
   }
 
   function heading(text: string): HTMLElement {
@@ -209,7 +208,7 @@ export function createOverlay(
     title.textContent = entry.title;
     const details = document.createElement('span');
     details.className = 'details';
-    details.textContent = `${entry.platform} · ${count(entry.markers, 'Marker')}, ${count(entry.loops, 'Loop')} · ${entry.lastOpened}`;
+    details.textContent = `${entry.platform} · ${pluralize(entry.markers, 'Marker')}, ${pluralize(entry.loops, 'Loop')} · ${entry.lastOpened}`;
     link.append(title, details);
     return link;
   }

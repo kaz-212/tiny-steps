@@ -2076,6 +2076,18 @@ describe('Practice Controller', () => {
         expect(library()!.state).toBe('ready');
       });
 
+      it('drops an answer that arrives after the panel was closed', async () => {
+        keep(savedRecord({ videoId: OTHER_ID }));
+
+        press('p');
+        press('p');
+        await settle();
+
+        expect(library()).toBeNull();
+        press('p');
+        expect(library()).toEqual({ state: 'loading', entries: [] });
+      });
+
       it('says so when the Store cannot be read', async () => {
         store.failList = true;
 

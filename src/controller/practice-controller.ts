@@ -1,4 +1,4 @@
-import { formatAgo, formatMoment } from './format';
+import { formatAgo, formatMoment, pluralize } from './format';
 import { platformOf, recognizeVideo } from './video-id';
 import type { Clock, Loop, Marker, Player, Store, VideoRecord } from './ports';
 
@@ -676,7 +676,7 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
         return null;
       }
       const now = new Date(clock.now()).toISOString();
-      showPopup(`Exported ${records.length} Video${records.length === 1 ? '' : 's'}`);
+      showPopup(`Exported ${pluralize(records.length, 'Video')}`);
       return {
         filename: `tiny-steps-library-${now.slice(0, 10)}.json`,
         json: JSON.stringify({ format: EXPORT_FORMAT, version: EXPORT_VERSION, exportedAt: now, videos: records }, null, 2),
