@@ -72,7 +72,7 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 ### Panel
 - [ ] With the tool on, press `p`. A panel opens beside the Video (if you haven't moved it: see "Moving the panel"; at normal window width, over the suggestions column, not over the Video), listing "Markers" in time order (each with the number key that jumps to it) and "Loops" with their start–end. YouTube's own `p` doesn't also fire. Press `p` again: it closes. Holding `p` toggles only once.
 - [ ] With the tool off, `p` goes back to YouTube. Switch the tool off with the panel open: it closes.
-- [ ] In theater mode (video fills the width), the panel opens below the Video if there is room, so it doesn't cover it. In fullscreen, or in a window with no room anywhere, it sits over the Video's right edge below the badge; it never runs off the bottom of the window (the list scrolls). The badge stays visible.
+- [ ] In theater mode (video fills the width), the panel opens below the Video if there is room, so it doesn't cover it. In a window with no room anywhere, it sits over the Video's right edge below the badge (in the tool's own full-screen it sits beside the Video: see "Full-screen"); it never runs off the bottom of the window (the list scrolls). The badge stays visible.
 - [ ] Add a Marker with `m` and make a Loop with `[` `]` while the panel is open: they appear in it straight away. Trim the Loop with `,` / `.`: its times change. `L`: the Active Loop's highlight goes away and comes back.
 - [ ] Click a Marker's time: the Video jumps there, with a "Jumped to …" pop-up. Make 10 Markers: the tenth has no number, and clicking it still jumps. Clicking a Marker past the Active Loop's end switches the Loop off (pop-up says so).
 - [ ] Click a Marker's name, type "bar 9 fill" and press `Enter`: the name changes. Type in the field and press `Escape`: the old name stays. Clear the name and press `Enter`: the old name stays. Click away from the field instead of pressing `Enter`: the new name is kept.
@@ -93,7 +93,7 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 - [ ] Shrink the window (narrower and shorter) with the panel dragged to the bottom right: the panel stays fully inside the window, including its bottom edge (the list scrolls). Grow the window back: the panel returns to where you put it.
 - [ ] Drag the panel hard against each edge of the window and let go: it stops fully inside the window, and dragging back the other way follows the mouse at once (no hidden extra distance).
 - [ ] Double-click the header: the panel goes back to automatic placement (beside the Video, below it, or over its edge). Reload: still automatic. `panelPosition:youtube` is gone from extension storage. Double-clicking doesn't select the text "Tiny Steps".
-- [ ] Drag the panel, then enter full-screen (`f`) with the panel open: it sits in its automatic place over the Video, and dragging the header does nothing. Leave full-screen: it is back at your position.
+- [ ] Drag the panel, then enter full-screen (`f`) with the panel open: it sits in its automatic place beside the Video, and dragging the header does nothing. Leave full-screen: it is back at your position.
 - [ ] After dragging, `Space`, `m` and `a` still work without clicking the Video first.
 
 ### Library and export
@@ -113,7 +113,7 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 ### Practice Bar
 - [ ] With the tool on and the mouse away from the Video, a 3px strip shows at the Video's bottom edge: playhead, the Active Loop in amber, short Marker ticks, no numbers. With no Loops or Markers it is just the track and playhead.
 - [ ] Move the mouse over the Video: the strip grows into the full bar, sitting just above YouTube's own controls (their play, volume and settings buttons are not covered and still work). Move the mouse off the Video: it shrinks back.
-- [ ] Repeat the previous check in theater mode and in full-screen: YouTube's controls are taller there. If the bar overlaps them, raise `barOffset` in `YOUTUBE_LAYOUT` (`src/ui/overlay.ts`).
+- [ ] Repeat the previous check in theater mode and in YouTube's own full-screen button: its controls are taller there. If the bar overlaps them, raise `barOffset` in `YOUTUBE_LAYOUT` (`src/ui/overlay.ts`). (In the tool's own full-screen with `f` the bar sits at the bottom edge: see "Full-screen".)
 - [ ] Each Marker is a thin tick with its small number (1–9) above it, matching keys `1`–`9` (time order). The tenth and later Markers have a tick but no number. Add and delete Markers (`m`, panel `×`): the ticks follow.
 - [ ] Every Loop is a shaded range and the Active Loop is outlined in amber. `L` moves the outline off and on; making a second Loop moves it. Trim with `,` `.` `<` `>`: the Active Loop's edges visibly move.
 - [ ] With the mouse over the bar, a small readout above it shows the moment under the mouse (and follows it).
@@ -144,8 +144,19 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 - [ ] With the tool on, reload the tab. The tool is off.
 - [ ] On the YouTube home page, press `` ` ``. A "No Video found" pop-up shows for a couple of seconds.
 
-### Fullscreen
-- [ ] With the tool on, enter fullscreen (`f`). The badge is still visible.
+### Full-screen
+- [ ] With the tool on, press `f`. The Video goes full-screen, as large as the screen allows and letterboxed on black, with nothing else on screen: no YouTube controls, title, suggestions or comments. The badge, Practice Bar (grown when the mouse moves, at the very bottom edge) and pop-ups are still there. YouTube's own `f` doesn't also fire.
+- [ ] Press `f` again: full-screen ends and the page looks exactly as it did before (player, controls and layout back, nothing left hidden or resized).
+- [ ] Enter full-screen, then press `Esc`: full-screen ends. Press `f` again: it enters again (the tool's state followed the `Esc`, no need to press twice).
+- [ ] Hold `f` down: full-screen toggles once.
+- [ ] In full-screen press `?`: the Legend shows over the Video and fits; `Space`, `m`, `a`, `[` / `]`, Loops and Gap all work as usual. Click the Practice Bar: the Video moves and doesn't pause.
+- [ ] Press `p` in full-screen: the panel opens at the right edge, beside the Video (never over it), and the Video shrinks to leave room for it, still letterboxed and centred in its space. Press `p` again: the Video fills the screen. The panel's list scrolls with the mouse wheel and doesn't scroll anything else.
+- [ ] Drag the panel on the page first, then enter full-screen with it open: the panel ignores your position and sits beside the Video; leaving full-screen puts it back where you dragged it.
+- [ ] In full-screen press `` ` ``: full-screen ends and the tool switches off. With full-screen on, open a different Video (e.g. `Shift+N` for the next one in a playlist, or a link in a Short): full-screen ends.
+- [ ] Press `f` on a page with no Video (YouTube's home page, tool on): nothing happens and YouTube gets the key.
+- [ ] Put YouTube in its own full-screen (its button), switch the tool on and press `f`: it goes full-screen with only the Video; pressing `f` again goes back to YouTube's own full-screen, which still has its controls.
+- [ ] Mouse wheel and `ArrowUp`, `ArrowDown`, `PageUp`, `PageDown`, `Home`, `End` don't scroll the page behind in full-screen (on a Short, they don't move to the next one). After leaving full-screen they work again.
+- [ ] In the panel's name field in full-screen, the arrow keys, `Home` and `End` still move the cursor.
 
 ## Instagram
 
@@ -208,7 +219,7 @@ Instagram layout in `src/ui/overlay.ts` (where the badge, panel and Practice Bar
 - [ ] Scroll to the next Reel, and reload the tab: the panel is where you left it. Extension storage has a `panelPosition:instagram` entry, separate from `panelPosition:youtube`: moving the panel on YouTube doesn't move it here, and the reverse.
 - [ ] Shrink the window: the panel stays fully inside it.
 - [ ] Double-click the header: automatic placement is back (beside the Reel, clear of the like/comment/share buttons).
-- [ ] In Instagram's full-screen, the panel is placed automatically and can't be dragged.
+- [ ] In the tool's full-screen (`f`), the panel is placed automatically beside the Reel and can't be dragged.
 
 ### Scrolling to the next Reel
 - [ ] On the Reels tab, switch the tool on, then scroll down through several Reels without pressing `` ` ``. The tool stays on, the badge follows the Reel on screen, and `Space` pauses that Reel, not the one scrolled past.
@@ -218,3 +229,12 @@ Instagram layout in `src/ui/overlay.ts` (where the badge, panel and Practice Bar
 - [ ] Open a Reel from your Saved grid, close the pop-up, open another: the badge follows each one.
 - [ ] Pause a Reel with `Space`, then use `a` / `z`: it nudges that Reel (the paused one is still found).
 - [ ] Revisit a Reel you practised earlier (from the Saved grid): its Markers and Loops are back as soon as the tool is on.
+
+### Full-screen
+- [ ] Press `f` on a Reel: it goes full-screen, as large as the screen allows and letterboxed on black, with only the Reel and the tool's own badge, pop-ups and Practice Bar over it: no likes, captions, titles, comments or Instagram controls. Instagram's own `f` doesn't also fire.
+- [ ] The Practice Bar's full form sits at the very bottom edge, and reaches the right edge (Instagram's mute button is hidden). Click and drag along it: the Reel moves there and doesn't pause or mute.
+- [ ] Turn the mouse wheel and use the trackpad scroll, and press `ArrowUp`, `ArrowDown`, `PageUp`, `PageDown`: Instagram does not move to another Reel. After leaving full-screen, scrolling works again.
+- [ ] Press `p`: the panel sits at the right edge beside the Reel and the Reel shrinks to leave room for it (letterboxed in the remaining space); `p` again and the Reel fills the screen. With a dragged panel position saved, full-screen still places it beside the Reel.
+- [ ] `f`, `Esc` and `` ` `` each end full-screen, and the page looks as it did before (Instagram's layout, buttons and scroll position back). After `Esc`, `f` enters again at once.
+- [ ] Open a Reel from your Saved grid (pop-up viewer), press `f`: same result, and leaving it returns to the pop-up viewer.
+- [ ] In full-screen, switching tabs or windows and coming back leaves it as it was; the Legend (`?`), Markers and Loops all still work.

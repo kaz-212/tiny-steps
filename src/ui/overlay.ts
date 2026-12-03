@@ -1,3 +1,4 @@
+import { OVERLAY_TAG } from '../adapters/event-source';
 import { pluralize } from '../controller/format';
 import { PANEL_MARGIN, panelPosition, type PanelPositionStore, type Point } from './panel-position';
 import { createPracticeBar } from './practice-bar';
@@ -38,7 +39,7 @@ const STYLE = `
   .panel .header.dragging { cursor: grabbing; }
   .panel .header.fixed { cursor: default; }
   .panel .header .grip { letter-spacing: 2px; opacity: 0.6; }
-  .panel .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 10px 12px; }
+  .panel .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px; }
   .panel h3 { margin: 10px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #f59e0b; }
   .panel h3:first-child { margin-top: 0; }
   .panel .empty { color: #bbb; }
@@ -68,6 +69,8 @@ const STYLE = `
 const DOWNLOAD_URL_MS = 1000;
 const PANEL_WIDTH = 300;
 const PANEL_GAP = 8;
+/** Width the open panel takes beside the Video in full-screen: the panel and the gap on each side of it. */
+export const FULLSCREEN_PANEL_ROOM = PANEL_WIDTH + 2 * PANEL_GAP;
 /** How far the pointer must move on the panel's header before it counts as a drag, in pixels. */
 const DRAG_THRESHOLD = 3;
 /** Room needed under the Video to put the panel there. */
@@ -139,7 +142,7 @@ export function createOverlay(
   /** Where the musician's chosen panel position is kept. */
   positions: PanelPositionStore,
 ): Overlay {
-  const host = document.createElement('tiny-steps-overlay');
+  const host = document.createElement(OVERLAY_TAG);
   const shadow = host.attachShadow({ mode: 'open' });
   shadow.innerHTML = `
     <style>${STYLE}</style>
@@ -352,6 +355,8 @@ export function createOverlay(
   });
   /** The Video's rectangle at the last render, for placing the panel while dragging between renders. */
   let lastAnchor: DOMRect | undefined;
+  /** True while the tool has the Video full-screen (not the site's own full-screen), as of the last render. */
+  let toolFullscreen = false;
 
   /** Where the musician put the panel, kept inside the window; null if automatic placement applies. */
   function manualPosition(): Point | null {
@@ -376,6 +381,13 @@ export function createOverlay(
     if (manual) {
       panel.style.left = `${manual.left}px`;
       panel.style.top = `${manual.top}px`;
+      return;
+    }
+    if (toolFullscreen) {
+      // The Video was made narrower to leave this strip, so the panel never covers it; the site's own buttons are hidden.
+      panel.style.left = `${window.innerWidth - PANEL_WIDTH - PANEL_GAP}px`;
+      panel.style.top = `${PANEL_GAP}px`;
+      panel.style.maxHeight = `${Math.max(120, window.innerHeight - 2 * PANEL_GAP)}px`;
       return;
     }
     const roomRight = anchor ? window.innerWidth - anchor.right : 0;
@@ -460,6 +472,7 @@ export function createOverlay(
   return {
     render(view, anchor) {
       attach();
+      toolFullscreen = view.fullscreen && document.fullscreenElement !== null;
       const rect = anchor?.getBoundingClientRect();
       layer.style.left = `${rect?.left ?? 0}px`;
       layer.style.top = `${rect?.top ?? 0}px`;
@@ -468,7 +481,9 @@ export function createOverlay(
 
       const overVideo =
         !!rect && pointer !== null && pointer.x >= rect.left && pointer.x <= rect.right && pointer.y >= rect.top && pointer.y <= rect.bottom;
-      practiceBar.render(view.bar, rect, { offset: layout.barOffset, insetRight: layout.barInsetRight }, overVideo);
+      // The site's own controls are hidden in full-screen, so the bar sits at the bottom edge with nothing to clear.
+      const barPlacement = toolFullscreen ? { offset: 0, insetRight: 0 } : { offset: layout.barOffset, insetRight: layout.barInsetRight };
+      practiceBar.render(view.bar, rect, barPlacement, overVideo);
 
       badge.hidden = !view.badge;
       moment.textContent = view.badge?.moment ?? 'no Video';
