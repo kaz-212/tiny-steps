@@ -15,21 +15,22 @@ const STYLE = `
            font-size: 15px; white-space: nowrap; }
   .panel { position: fixed; z-index: 2147483647; box-sizing: border-box; width: 300px;
            overflow-y: auto; padding: 10px 12px; border-radius: 10px; color: #fff;
-           background: rgba(20, 20, 20, 0.92); border: 1px solid rgba(255, 255, 255, 0.2);
-           font: 13px/1.3 system-ui, sans-serif; pointer-events: auto; }
-  .panel h3 { margin: 10px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.7; }
+           background: #181818; border: 1px solid rgba(255, 255, 255, 0.35);
+           box-shadow: 0 8px 28px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(0, 0, 0, 0.6);
+           font: 14px/1.3 system-ui, sans-serif; pointer-events: auto; }
+  .panel h3 { margin: 10px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #f59e0b; }
   .panel h3:first-child { margin-top: 0; }
-  .panel .empty { opacity: 0.6; }
+  .panel .empty { color: #bbb; }
   .panel .row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
-  .panel .row.active { background: rgba(245, 158, 11, 0.18); border-radius: 6px; }
+  .panel .row.active { background: rgba(245, 158, 11, 0.28); border-radius: 6px; }
   .panel .number { width: 14px; text-align: center; opacity: 0.6; }
   .panel input { flex: 1; min-width: 0; padding: 3px 6px; color: inherit; font: inherit;
                  background: transparent; border: 1px solid transparent; border-radius: 4px; }
   .panel input:hover, .panel input:focus { border-color: rgba(255, 255, 255, 0.35); outline: none; }
   .panel button { padding: 3px 7px; color: inherit; font: inherit; cursor: pointer; border-radius: 4px;
-                  background: rgba(255, 255, 255, 0.12); border: 1px solid transparent;
+                  background: #3a3a3a; border: 1px solid transparent;
                   font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .panel button:hover { background: rgba(255, 255, 255, 0.25); }
+  .panel button:hover { background: #555; }
   .panel button.delete { padding: 3px 6px; opacity: 0.7; }
   .panel .row.active button.activate { color: #f59e0b; }
   [hidden] { display: none; }
