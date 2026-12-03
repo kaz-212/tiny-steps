@@ -11,6 +11,7 @@ const STYLE = `
   .badge b { color: #f59e0b; margin-right: 6px; }
   .badge .speed, .badge .loop, .badge .gap { margin-left: 8px; opacity: 0.85; }
   .badge .loop, .badge .gap { color: #f59e0b; opacity: 1; }
+  .layer.badge-center .badge { left: 50%; transform: translateX(-50%); }
   .popup { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%);
            padding: 8px 14px; border-radius: 8px; background: rgba(0, 0, 0, 0.8);
            font-size: 15px; white-space: nowrap; }
@@ -65,6 +66,18 @@ export function downloadFile({ filename, json }: LibraryExport) {
   setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_MS);
 }
 
+/** Where the overlay sits relative to a site's own controls, which differ from site to site. */
+export interface OverlayLayout {
+  /** Where the badge sits along the top of the Video. */
+  badge: 'left' | 'center';
+  /** Width to leave clear at the Video's right edge when the panel sits beside it, for the site's own buttons there. */
+  rightClearance: number;
+}
+
+export const YOUTUBE_LAYOUT: OverlayLayout = { badge: 'left', rightClearance: 0 };
+/** Instagram puts its Reels title at the top left of the Video, and its like and comment buttons just right of it. */
+export const INSTAGRAM_LAYOUT: OverlayLayout = { badge: 'center', rightClearance: 72 };
+
 export interface Overlay {
   /** Draws the view state over `anchor` (the Video), or over the whole window if there is none. */
   render(view: ViewState, anchor: Element | null): void;
@@ -76,6 +89,7 @@ export function createOverlay(
   onExport: () => void,
   /** Called when a Library entry is clicked to open it in this tab, which reloads the page. */
   onOpenEntry: () => void,
+  layout: OverlayLayout,
 ): Overlay {
   const host = document.createElement('tiny-steps-overlay');
   const shadow = host.attachShadow({ mode: 'open' });
@@ -88,6 +102,7 @@ export function createOverlay(
     <div class="panel" hidden></div>`;
 
   const layer = shadow.querySelector<HTMLElement>('.layer')!;
+  layer.classList.toggle('badge-center', layout.badge === 'center');
   const badge = shadow.querySelector<HTMLElement>('.badge')!;
   const moment = shadow.querySelector<HTMLElement>('.moment')!;
   const speed = shadow.querySelector<HTMLElement>('.speed')!;
@@ -224,8 +239,8 @@ export function createOverlay(
     const roomBelow = anchor ? window.innerHeight - anchor.bottom : 0;
     let left: number;
     let top: number;
-    if (anchor && roomRight >= PANEL_WIDTH + 2 * PANEL_GAP) {
-      left = anchor.right + PANEL_GAP;
+    if (anchor && roomRight >= layout.rightClearance + PANEL_WIDTH + 2 * PANEL_GAP) {
+      left = anchor.right + layout.rightClearance + PANEL_GAP;
       top = Math.max(PANEL_GAP, anchor.top);
     } else if (anchor && roomBelow >= MIN_ROOM_BELOW) {
       left = Math.max(PANEL_GAP, anchor.right - PANEL_WIDTH);

@@ -2595,7 +2595,6 @@ describe('Practice Controller', () => {
       'https://www.youtube.com/watch',
       'https://www.youtube.com/@somechannel',
       'https://www.youtube.com/playlist?list=PL123',
-      'https://www.instagram.com/reel/C0dEcOdE123/',
       'https://notyoutube.com/watch?v=dQw4w9WgXcQ',
       'not an address',
     ])('treats %s as no Video', (address) => {
@@ -2610,6 +2609,147 @@ describe('Practice Controller', () => {
       expect(controller.view().badge).toMatchObject({ moment: null });
       expect(controller.keyPress({ key: ' ', shift: false })).toEqual({ handled: false });
       expect(player.isPaused).toBe(false);
+    });
+  });
+
+  describe('Instagram Videos', () => {
+    const REEL = 'https://www.instagram.com/reel/DgTxAcMOT4S/';
+    const NEXT_REEL = 'https://www.instagram.com/reel/C0dEcOdE123/';
+    const press = (key: string) => controller.keyPress({ key, shift: false });
+    const slowDown = (steps: number) => {
+      for (let i = 0; i < steps; i++) press('-');
+    };
+    const videoIdFor = (address: string) => {
+      controller.videoChanged({ address, player });
+      return controller.view().videoId;
+    };
+    it.each([
+      'https://www.instagram.com/reel/DgTxAcMOT4S/',
+      'https://www.instagram.com/reels/DgTxAcMOT4S/',
+      'https://www.instagram.com/p/DgTxAcMOT4S/',
+      'https://www.instagram.com/reel/DgTxAcMOT4S',
+      'https://instagram.com/reel/DgTxAcMOT4S/',
+      'https://www.instagram.com/reel/DgTxAcMOT4S/?igsh=MWx4Y2Z0&utm_source=ig_web_copy_link',
+      'https://www.instagram.com/p/DgTxAcMOT4S/?img_index=1#comments',
+    ])('maps %s to the one Video', (address) => {
+      expect(videoIdFor(address)).toBe('instagram:DgTxAcMOT4S');
+    });
+
+    it('keeps the code exactly as written, since the codes are case-sensitive', () => {
+      expect(videoIdFor('https://www.instagram.com/reel/DgTxAcMOT4S/')).not.toBe(
+        videoIdFor('https://www.instagram.com/reel/dgtxacmot4s/'),
+      );
+    });
+
+    it('accepts codes with an underscore or a dash', () => {
+      expect(videoIdFor('https://www.instagram.com/reel/C-a_B1c2D3e/')).toBe('instagram:C-a_B1c2D3e');
+    });
+
+    it.each([
+      'https://www.instagram.com/',
+      'https://www.instagram.com/reels/',
+      'https://www.instagram.com/reel/',
+      'https://www.instagram.com/explore/',
+      'https://www.instagram.com/some.musician/',
+      'https://www.instagram.com/some.musician/saved/',
+      'https://www.instagram.com/stories/some.musician/3000000000000000000/',
+      'https://www.instagram.com/direct/inbox/',
+      'https://www.instagram.com/tv/DgTxAcMOT4S/',
+      'https://notinstagram.com/reel/DgTxAcMOT4S/',
+      'https://instagram.com.example.com/reel/DgTxAcMOT4S/',
+    ])('treats %s as no Video', (address) => {
+      expect(videoIdFor(address)).toBeNull();
+    });
+
+    it('does not mix up a YouTube Video and a Reel that happen to share a code', () => {
+      expect(videoIdFor('https://www.youtube.com/watch?v=DgTxAcMOT4S')).toBe('youtube:DgTxAcMOT4S');
+      expect(videoIdFor('https://www.instagram.com/reel/DgTxAcMOT4S/')).toBe('instagram:DgTxAcMOT4S');
+    });
+
+    it.each([
+      ['/reels/', 'https://www.instagram.com/reels/DgTxAcMOT4S/'],
+      ['/p/', 'https://www.instagram.com/p/DgTxAcMOT4S/'],
+    ])('shows the Markers made on /reel/ when the same Reel is opened at %s', async (_form, address) => {
+      press('`');
+      await controller.videoChanged({ address: REEL, player });
+      player.moment = 12.5;
+      press('m');
+      await settle();
+
+      const other = createPracticeController({ store, clock });
+      const otherPlayer = new FakePlayer();
+      await other.videoChanged({ address, player: otherPlayer });
+      other.keyPress({ key: '`', shift: false });
+      await settle();
+      other.keyPress({ key: '1', shift: false });
+
+      expect(otherPlayer.moment).toBe(12.5);
+    });
+
+    it('moves from one Reel to the next while the tool stays on, with that Reel\'s own Markers', async () => {
+      press('`');
+      await controller.videoChanged({ address: REEL, player });
+      player.moment = 8;
+      press('m');
+
+      await controller.videoChanged({ address: NEXT_REEL, player });
+      press('1');
+      expect(controller.view().popup).toBe('No Marker 1');
+      expect(controller.view().badge).not.toBeNull();
+
+      await controller.videoChanged({ address: REEL, player });
+      player.moment = 0;
+      press('1');
+      expect(player.moment).toBe(8);
+    });
+
+    it('returns Speed to 100% on each new Reel, even when Instagram reuses the same element', async () => {
+      press('`');
+      await controller.videoChanged({ address: REEL, player });
+      slowDown(4);
+      expect(player.currentSpeed).toBeCloseTo(0.8);
+
+      await controller.videoChanged({ address: NEXT_REEL, player });
+
+      expect(player.currentSpeed).toBe(1);
+      expect(controller.view().badge?.speed).toBe('100%');
+    });
+
+    it('returns Speed to 100% on each new Reel when Instagram swaps the element', async () => {
+      press('`');
+      await controller.videoChanged({ address: REEL, player });
+      slowDown(4);
+      const nextPlayer = new FakePlayer();
+
+      await controller.videoChanged({ address: NEXT_REEL, player: nextPlayer });
+
+      expect(nextPlayer.currentSpeed).toBe(1);
+      expect(player.currentSpeed).toBe(1);
+    });
+
+    it('keeps Speed when Instagram swaps the element for the same Reel', async () => {
+      press('`');
+      await controller.videoChanged({ address: REEL, player });
+      slowDown(4);
+      const swapped = new FakePlayer();
+
+      await controller.videoChanged({ address: 'https://www.instagram.com/p/DgTxAcMOT4S/', player: swapped });
+
+      expect(swapped.currentSpeed).toBeCloseTo(0.8);
+      expect(controller.view().badge?.speed).toBe('80%');
+    });
+
+    it('lists a Reel in the Library as Instagram, with the address it was opened at', async () => {
+      press('`');
+      await controller.videoChanged({ address: REEL, player });
+      press('m');
+      press('p');
+      await settle();
+
+      expect(controller.view().library).toMatchObject({
+        state: 'ready',
+        entries: [{ videoId: 'instagram:DgTxAcMOT4S', platform: 'Instagram', address: REEL, markers: 1, loops: 0, current: true }],
+      });
     });
   });
 });

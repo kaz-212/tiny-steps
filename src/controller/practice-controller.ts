@@ -621,6 +621,10 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
         if (nextPlayer !== player) resetSpeed(nextPlayer);
       }
       const videoIdChanged = nextVideoId !== videoId;
+      // The site gave the same Video a new element (Instagram does as it scrolls), which starts at normal Speed.
+      if (on && !videoIdChanged && player && nextPlayer && nextPlayer !== player && nextPlayer.speed() !== player.speed()) {
+        nextPlayer.setSpeed(player.speed());
+      }
       videoId = nextVideoId;
       player = nextPlayer;
       address = video?.address ?? '';

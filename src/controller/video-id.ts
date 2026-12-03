@@ -11,8 +11,15 @@ export function recognizeVideo(address: string): string | null {
   }
 
   const host = url.hostname.toLowerCase();
-  const id = isYouTubeHost(host) ? youTubeId(host, url) : null;
-  return id ? `youtube:${id}` : null;
+  if (isYouTubeHost(host)) {
+    const id = youTubeId(host, url);
+    return id ? `youtube:${id}` : null;
+  }
+  if (isInstagramHost(host)) {
+    const code = instagramCode(url);
+    return code ? `instagram:${code}` : null;
+  }
+  return null;
 }
 
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
@@ -30,6 +37,19 @@ function youTubeId(host: string, url: URL): string | null {
   else if (first === 'shorts' || first === 'embed') candidate = second;
 
   return candidate && YOUTUBE_ID.test(candidate) ? candidate : null;
+}
+
+const INSTAGRAM_CODE = /^[A-Za-z0-9_-]+$/;
+
+function isInstagramHost(host: string): boolean {
+  return host === 'instagram.com' || host.endsWith('.instagram.com');
+}
+
+/** `/reel/<code>/`, `/reels/<code>/` and `/p/<code>/` are the same Video; the codes are case-sensitive. */
+function instagramCode(url: URL): string | null {
+  const [first, code] = url.pathname.split('/').filter(Boolean);
+  if (first !== 'reel' && first !== 'reels' && first !== 'p') return null;
+  return code && INSTAGRAM_CODE.test(code) ? code : null;
 }
 
 const PLATFORM_NAMES: Record<string, string> = { youtube: 'YouTube', instagram: 'Instagram' };
