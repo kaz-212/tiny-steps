@@ -15,11 +15,30 @@ export interface KeyResult {
   handled: boolean;
 }
 
+/** A change the musician makes from the panel. Markers and Loops are named by their IDs. */
+export type PanelCommand =
+  | { type: 'rename'; item: 'marker' | 'loop'; id: string; name: string }
+  | { type: 'delete'; item: 'marker' | 'loop'; id: string }
+  /** Jump to a Marker. */
+  | { type: 'jump'; id: string }
+  /** Make a Loop the Active Loop. */
+  | { type: 'activate'; id: string };
+
+/** What the panel lists for the current Video. Times are already formatted. */
+export interface PanelView {
+  /** In time order. */
+  markers: { id: string; name: string; moment: string; /** The number key that jumps here (1–9), if any. */ number: number | null }[];
+  /** In the order they were made. */
+  loops: { id: string; name: string; start: string; end: string; active: boolean }[];
+}
+
 export interface ViewState {
   /** The badge on the Video; null while the tool is off. */
   badge: { moment: string | null; speed: string | null; loop: string | null; gap: string | null } | null;
   /** The current pop-up message, if any. */
   popup: string | null;
+  /** The panel; null while it is closed or the tool is off. */
+  panel: PanelView | null;
   /** The recognised Video, or null if the address isn't a Video. */
   videoId: string | null;
 }
@@ -38,6 +57,8 @@ export interface PracticeController {
    * saved Markers and Loops have loaded. While it is off, nothing is loaded and it resolves at once.
    */
   videoChanged(video: VideoOnPage | null): Promise<void>;
+  /** Applies a change from the panel. Ignored while the tool is off. */
+  panelCommand(command: PanelCommand): void;
   /** Call often (every ~25ms): it keeps the badge and pop-ups current and repeats the Active Loop. */
   tick(): void;
   view(): ViewState;
@@ -123,6 +144,7 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
   /** The title already saved for the current Video, kept when only refreshing when it was opened. */
   let savedTitle: string | null = null;
   let popup: { message: string; until: number } | null = null;
+  let panelOpen = false;
 
   function activeLoop(): Loop | undefined {
     return loops.find((loop) => loop.id === activeLoopId);
@@ -296,13 +318,20 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
     return `${loop.name} switched off (moved past its end)`;
   }
 
-  function jumpToMarker(player: Player, number: number) {
-    const ordered = [...markers].sort((a, b) => a.moment - b.moment);
-    const marker = ordered[number - 1];
+  function markersInTimeOrder(): Marker[] {
+    return [...markers].sort((a, b) => a.moment - b.moment);
+  }
+
+  function jumpToMarkerNumber(player: Player, number: number) {
+    const marker = markersInTimeOrder()[number - 1];
     if (!marker) {
       showPopup(`No Marker ${number}`);
       return;
     }
+    jumpToMarker(player, marker);
+  }
+
+  function jumpToMarker(player: Player, marker: Marker) {
     const loopNote = switchOffLoopIfPassed(marker.moment);
     player.jumpTo(marker.moment);
     showPopup([`Jumped to ${marker.name} at ${formatMoment(marker.moment)}`, loopNote].filter(Boolean).join(' · '));
@@ -376,6 +405,60 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
     showPopup(`${loop.name}: ${describeLoop(activeLoop()!)}`);
   }
 
+  function renameItem(item: 'marker' | 'loop', id: string, name: string) {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    if (item === 'marker') markers = markers.map((marker) => (marker.id === id ? { ...marker, name: trimmed } : marker));
+    else loops = loops.map((loop) => (loop.id === id ? { ...loop, name: trimmed } : loop));
+    saveRecord({ freshTitle: true });
+  }
+
+  function deleteItem(item: 'marker' | 'loop', id: string) {
+    if (item === 'marker') markers = markers.filter((marker) => marker.id !== id);
+    else {
+      loops = loops.filter((loop) => loop.id !== id);
+      if (activeLoopId === id) activeLoopId = null;
+    }
+    saveRecord({ freshTitle: true });
+  }
+
+  /** Makes the Loop the Active Loop (replacing any other) and starts it from its beginning. */
+  function activateLoop(player: Player, id: string) {
+    const loop = loops.find((each) => each.id === id);
+    if (!loop) return;
+    activeLoopId = loop.id;
+    // A Gap running for the old Loop is over; the Video stays as it is (playing or paused).
+    runningGap = null;
+    player.jumpTo(loop.start);
+    showPopup(`${loop.name} on`);
+  }
+
+  function applyPanelCommand(player: Player, command: PanelCommand) {
+    if (command.type === 'rename') return renameItem(command.item, command.id, command.name);
+    if (command.type === 'delete') return deleteItem(command.item, command.id);
+    if (command.type === 'activate') return activateLoop(player, command.id);
+    const marker = markers.find((each) => each.id === command.id);
+    if (marker) jumpToMarker(player, marker);
+  }
+
+  function panelView(): PanelView {
+    return {
+      markers: markersInTimeOrder().map((marker, index) => ({
+        id: marker.id,
+        name: marker.name,
+        moment: formatMoment(marker.moment),
+        number: index < 9 ? index + 1 : null,
+      })),
+      loops: loops.map((loop) => ({
+        id: loop.id,
+        name: loop.name,
+        start: formatMoment(loop.start),
+        end: formatMoment(loop.end),
+        active: loop.id === activeLoopId,
+      })),
+    };
+  }
+
   function nudge(player: Player, seconds: number) {
     const length = player.duration();
     const target = Math.max(0, player.currentTime() + seconds);
@@ -396,10 +479,15 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
         if (!on) {
           resetSpeed(player);
           gapSeconds = 0;
+          panelOpen = false;
           unloadSaved();
         } else {
           void loadSaved();
         }
+        return { handled: true };
+      }
+      if (on && key.toLowerCase() === 'p') {
+        if (!repeat) panelOpen = !panelOpen;
         return { handled: true };
       }
       if (on && player && key === ' ') {
@@ -422,7 +510,7 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
         return { handled: true };
       }
       if (on && player && MARKER_JUMP_KEYS.test(key)) {
-        withSaved((target) => jumpToMarker(target, Number(key)));
+        withSaved((target) => jumpToMarkerNumber(target, Number(key)));
         return { handled: true };
       }
       if (on && player && key === '[') {
@@ -476,6 +564,9 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
       unloadSaved();
       return Promise.resolve();
     },
+    panelCommand(command) {
+      if (on) withSaved((target) => applyPanelCommand(target, command));
+    },
     tick() {
       expirePopup();
       const loop = activeLoop();
@@ -487,6 +578,7 @@ export function createPracticeController({ store, clock }: PracticeControllerDep
         ? { moment: badgeMoment(), speed: player ? speedLabel(player.speed()) : null, loop: loopLabel(), gap: gapLabel() }
         : null,
       popup: popup?.message ?? null,
+      panel: on && panelOpen ? panelView() : null,
       videoId,
     }),
   };

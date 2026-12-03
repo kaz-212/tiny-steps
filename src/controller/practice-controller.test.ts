@@ -1515,6 +1515,397 @@ describe('Practice Controller', () => {
     });
   });
 
+  describe('the panel with P', () => {
+    const VIDEO_ID = 'youtube:dQw4w9WgXcQ';
+    const press = (key: string, repeat = false) => controller.keyPress({ key, shift: false, repeat });
+    const addMarkerAt = (moment: number) => {
+      player.moment = moment;
+      press('m');
+    };
+    const panel = () => controller.view().panel;
+    const markerId = (name: string) => panel()!.markers.find((marker) => marker.name === name)!.id;
+    const loopId = (name: string) => panel()!.loops.find((loop) => loop.name === name)!.id;
+
+    beforeEach(async () => {
+      press('`');
+      await settle();
+    });
+
+    describe('opening and closing', () => {
+      it('is closed until P opens it, and a second P closes it, keeping the key from the site', () => {
+        expect(panel()).toBeNull();
+
+        expect(press('p')).toEqual({ handled: true });
+        expect(panel()).not.toBeNull();
+
+        expect(press('p')).toEqual({ handled: true });
+        expect(panel()).toBeNull();
+      });
+
+      it('also works when Caps Lock capitalises the letter', () => {
+        press('P');
+
+        expect(panel()).not.toBeNull();
+      });
+
+      it('toggles once per press, not once per auto-repeat while the key is held', () => {
+        press('p');
+        expect(press('p', true)).toEqual({ handled: true });
+        expect(press('p', true)).toEqual({ handled: true });
+
+        expect(panel()).not.toBeNull();
+      });
+
+      it('is left to the site while the tool is off, and closes when the tool is switched off', () => {
+        press('p');
+        press('`');
+        expect(panel()).toBeNull();
+        expect(press('p')).toEqual({ handled: false });
+
+        press('`');
+        expect(panel()).toBeNull();
+      });
+
+      it('opens with no Video to control, with nothing listed', () => {
+        controller.videoChanged(null);
+
+        press('p');
+
+        expect(panel()).toEqual({ markers: [], loops: [] });
+      });
+    });
+
+    describe('listing the current Video', () => {
+      it('lists Markers in time order with their times and the number key that jumps to each', () => {
+        addMarkerAt(30);
+        addMarkerAt(10.46);
+        addMarkerAt(20);
+        press('p');
+
+        expect(panel()!.markers).toMatchObject([
+          { name: 'Marker 2', moment: '0:10.4', number: 1 },
+          { name: 'Marker 3', moment: '0:20.0', number: 2 },
+          { name: 'Marker 1', moment: '0:30.0', number: 3 },
+        ]);
+      });
+
+      it('gives Markers beyond the ninth no number key', () => {
+        for (let moment = 1; moment <= 10; moment++) addMarkerAt(moment);
+        press('p');
+
+        const numbers = panel()!.markers.map((marker) => marker.number);
+        expect(numbers).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, null]);
+      });
+
+      it('lists Loops in the order they were made with their edges, marking the Active Loop', () => {
+        makeLoop(4, 6);
+        makeLoop(10, 12.5);
+        press('p');
+
+        expect(panel()!.loops).toMatchObject([
+          { name: 'Loop 1', start: '0:04.0', end: '0:06.0', active: false },
+          { name: 'Loop 2', start: '0:10.0', end: '0:12.5', active: true },
+        ]);
+      });
+
+      it('updates as Markers and Loops change', () => {
+        press('p');
+        expect(panel()).toEqual({ markers: [], loops: [] });
+
+        addMarkerAt(5);
+        makeLoop(4, 6);
+        expect(panel()!.markers).toMatchObject([{ name: 'Marker 1' }]);
+        expect(panel()!.loops).toMatchObject([{ name: 'Loop 1', start: '0:04.0', end: '0:06.0' }]);
+
+        press(',');
+        expect(panel()!.loops).toMatchObject([{ start: '0:03.9' }]);
+
+        press('l');
+        expect(panel()!.loops).toMatchObject([{ active: false }]);
+      });
+
+      it("lists only the current Video's Markers and Loops", async () => {
+        addMarkerAt(5);
+        press('p');
+
+        await controller.videoChanged({ address: 'https://www.youtube.com/watch?v=abcdefghijk', player });
+
+        expect(panel()).toEqual({ markers: [], loops: [] });
+      });
+
+      it('stays open as the Video changes', async () => {
+        press('p');
+
+        await controller.videoChanged({ address: 'https://www.youtube.com/watch?v=abcdefghijk', player });
+
+        expect(panel()).not.toBeNull();
+      });
+    });
+
+    describe('renaming', () => {
+      it('renames a Marker, saves it, and keeps its place in time order', async () => {
+        addMarkerAt(10);
+        addMarkerAt(20);
+        press('p');
+
+        controller.panelCommand({ type: 'rename', item: 'marker', id: markerId('Marker 2'), name: 'bar 9 fill' });
+        await settle();
+
+        expect(panel()!.markers).toMatchObject([{ name: 'Marker 1' }, { name: 'bar 9 fill' }]);
+        expect(store.records.get(VIDEO_ID)!.markers).toMatchObject([{ name: 'Marker 1' }, { name: 'bar 9 fill' }]);
+      });
+
+      it('renames a Loop, saves it, and shows the new name on the badge', async () => {
+        makeLoop(4, 6);
+        press('p');
+
+        controller.panelCommand({ type: 'rename', item: 'loop', id: loopId('Loop 1'), name: 'intro riff' });
+        await settle();
+
+        expect(panel()!.loops).toMatchObject([{ name: 'intro riff' }]);
+        expect(controller.view().badge?.loop).toBe('intro riff 0:04.0–0:06.0');
+        expect(store.records.get(VIDEO_ID)!.loops).toMatchObject([{ name: 'intro riff', start: 4, end: 6 }]);
+      });
+
+      it('trims the name, and keeps the old one if the new name is blank', () => {
+        addMarkerAt(10);
+        press('p');
+        const id = markerId('Marker 1');
+
+        controller.panelCommand({ type: 'rename', item: 'marker', id, name: '  verse lick  ' });
+        expect(panel()!.markers).toMatchObject([{ name: 'verse lick' }]);
+
+        controller.panelCommand({ type: 'rename', item: 'marker', id, name: '   ' });
+        expect(panel()!.markers).toMatchObject([{ name: 'verse lick' }]);
+      });
+
+      it('ignores a Marker or Loop that is no longer there', () => {
+        press('p');
+
+        controller.panelCommand({ type: 'rename', item: 'marker', id: 'gone', name: 'x' });
+        controller.panelCommand({ type: 'rename', item: 'loop', id: 'gone', name: 'x' });
+
+        expect(panel()).toEqual({ markers: [], loops: [] });
+      });
+    });
+
+    describe('deleting', () => {
+      it('deletes a Marker, saves it, and renumbers the keys that jump to the rest', async () => {
+        addMarkerAt(10);
+        addMarkerAt(20);
+        addMarkerAt(30);
+        press('p');
+
+        controller.panelCommand({ type: 'delete', item: 'marker', id: markerId('Marker 1') });
+        await settle();
+
+        expect(panel()!.markers).toMatchObject([
+          { name: 'Marker 2', number: 1 },
+          { name: 'Marker 3', number: 2 },
+        ]);
+        expect(store.records.get(VIDEO_ID)!.markers).toMatchObject([{ name: 'Marker 2' }, { name: 'Marker 3' }]);
+        press('1');
+        expect(player.moment).toBe(20);
+      });
+
+      it('deletes a Loop and saves it', async () => {
+        makeLoop(4, 6);
+        makeLoop(10, 12);
+        press('p');
+
+        controller.panelCommand({ type: 'delete', item: 'loop', id: loopId('Loop 1') });
+        await settle();
+
+        expect(panel()!.loops).toMatchObject([{ name: 'Loop 2' }]);
+        expect(store.records.get(VIDEO_ID)!.loops).toMatchObject([{ name: 'Loop 2' }]);
+      });
+
+      it('leaves free play when the Active Loop is deleted, and does not bring it back with L', () => {
+        makeLoop(4, 6);
+        press('p');
+
+        controller.panelCommand({ type: 'delete', item: 'loop', id: loopId('Loop 1') });
+
+        expect(controller.view().badge?.loop).toBeNull();
+        player.moment = 7;
+        controller.tick();
+        expect(player.moment).toBe(7);
+        press('l');
+        expect(controller.view().popup).toBe('No Loops yet');
+      });
+
+      it('leaves the Active Loop running when a different Loop is deleted', () => {
+        makeLoop(4, 6);
+        makeLoop(10, 12);
+        press('p');
+
+        controller.panelCommand({ type: 'delete', item: 'loop', id: loopId('Loop 1') });
+
+        expect(controller.view().badge?.loop).toBe('Loop 2 0:10.0–0:12.0');
+      });
+
+      it('names the next Marker one more than the highest number left after a delete', () => {
+        addMarkerAt(10);
+        addMarkerAt(20);
+        addMarkerAt(30);
+        press('p');
+
+        controller.panelCommand({ type: 'delete', item: 'marker', id: markerId('Marker 3') });
+        addMarkerAt(40);
+        expect(controller.view().popup).toBe('Marker 3 added at 0:40.0');
+
+        controller.panelCommand({ type: 'delete', item: 'marker', id: markerId('Marker 1') });
+        addMarkerAt(50);
+        expect(controller.view().popup).toBe('Marker 4 added at 0:50.0');
+      });
+
+      it('names the next Loop one more than the highest number left after a delete', () => {
+        makeLoop(1, 2);
+        makeLoop(3, 4);
+        press('p');
+
+        controller.panelCommand({ type: 'delete', item: 'loop', id: loopId('Loop 2') });
+        makeLoop(5, 6);
+
+        expect(panel()!.loops.map((loop) => loop.name)).toEqual(['Loop 1', 'Loop 2']);
+      });
+
+      it('ignores a Marker or Loop that is no longer there', () => {
+        addMarkerAt(10);
+        press('p');
+
+        controller.panelCommand({ type: 'delete', item: 'marker', id: 'gone' });
+        controller.panelCommand({ type: 'delete', item: 'loop', id: 'gone' });
+
+        expect(panel()!.markers).toHaveLength(1);
+      });
+    });
+
+    describe('jumping to a Marker', () => {
+      it('jumps to the Marker that was clicked, with a pop-up', () => {
+        addMarkerAt(12.46);
+        addMarkerAt(30);
+        player.moment = 50;
+        press('p');
+
+        controller.panelCommand({ type: 'jump', id: markerId('Marker 1') });
+
+        expect(player.moment).toBe(12.46);
+        expect(controller.view().popup).toBe('Jumped to Marker 1 at 0:12.4');
+      });
+
+      it('reaches a Marker beyond the ninth', () => {
+        for (let moment = 1; moment <= 10; moment++) addMarkerAt(moment);
+        player.moment = 40;
+        press('p');
+
+        controller.panelCommand({ type: 'jump', id: markerId('Marker 10') });
+
+        expect(player.moment).toBe(10);
+      });
+
+      it("switches the Active Loop off when the Marker is past the Loop's end", () => {
+        addMarkerAt(30);
+        makeLoop(4, 6);
+        press('p');
+
+        controller.panelCommand({ type: 'jump', id: markerId('Marker 1') });
+
+        expect(player.moment).toBe(30);
+        expect(controller.view().badge?.loop).toBeNull();
+        expect(controller.view().popup).toContain('Loop 1 switched off');
+      });
+
+      it('ignores a Marker that is no longer there', () => {
+        player.moment = 5;
+        press('p');
+
+        controller.panelCommand({ type: 'jump', id: 'gone' });
+
+        expect(player.moment).toBe(5);
+      });
+    });
+
+    describe('activating a Loop', () => {
+      it('makes the chosen Loop the Active Loop and starts it from its beginning', () => {
+        makeLoop(4, 6);
+        player.moment = 50;
+        player.isPaused = true;
+        press('l');
+        press('p');
+
+        controller.panelCommand({ type: 'activate', id: loopId('Loop 1') });
+
+        expect(controller.view().badge?.loop).toBe('Loop 1 0:04.0–0:06.0');
+        expect(panel()!.loops).toMatchObject([{ active: true }]);
+        expect(player.moment).toBe(4);
+        expect(controller.view().popup).toBe('Loop 1 on');
+      });
+
+      it('replaces the existing Active Loop, so only one Loop is active', () => {
+        makeLoop(4, 6);
+        makeLoop(10, 12);
+        press('p');
+
+        controller.panelCommand({ type: 'activate', id: loopId('Loop 1') });
+
+        expect(panel()!.loops).toMatchObject([{ active: true }, { active: false }]);
+        expect(controller.view().badge?.loop).toBe('Loop 1 0:04.0–0:06.0');
+        // The Video repeats the newly chosen Loop, not the old one.
+        player.moment = 6;
+        controller.tick();
+        expect(player.moment).toBe(4);
+      });
+
+      it('cancels a running Gap, leaving the Video paused at the new Loop start', () => {
+        makeLoop(4, 6);
+        makeLoop(10, 12);
+        press('g');
+        player.moment = 12;
+        controller.tick();
+        expect(player.isPaused).toBe(true);
+        press('p');
+
+        controller.panelCommand({ type: 'activate', id: loopId('Loop 1') });
+        clock.advance(5000);
+        controller.tick();
+
+        expect(player.moment).toBe(4);
+        expect(player.isPaused).toBe(true);
+      });
+
+      it('ignores a Loop that is no longer there', () => {
+        makeLoop(4, 6);
+        press('p');
+
+        controller.panelCommand({ type: 'activate', id: 'gone' });
+
+        expect(controller.view().badge?.loop).toBe('Loop 1 0:04.0–0:06.0');
+      });
+    });
+
+    describe('commands while the tool is off', () => {
+      it('are ignored, changing nothing in the Store', async () => {
+        addMarkerAt(10);
+        makeLoop(4, 6);
+        press('p');
+        const markerIdBefore = markerId('Marker 1');
+        const loopIdBefore = loopId('Loop 1');
+        press('`');
+        await settle();
+        const record = store.records.get(VIDEO_ID);
+        const saves = store.saves;
+
+        controller.panelCommand({ type: 'delete', item: 'marker', id: markerIdBefore });
+        controller.panelCommand({ type: 'rename', item: 'loop', id: loopIdBefore, name: 'x' });
+        await settle();
+
+        expect(store.saves).toBe(saves);
+        expect(store.records.get(VIDEO_ID)).toEqual(record);
+      });
+    });
+  });
+
   describe('holding a key down', () => {
     it('does not flip Space or backtick back and forth, but still keeps them from the site', () => {
       controller.keyPress({ key: '`', shift: false });

@@ -69,6 +69,21 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 - [ ] A Loop that ends at the very end of the Video also waits out the Gap, then restarts.
 - [ ] Set a Gap, then click another Video: the badge still shows the Gap. Switch the tool off and on: the Gap is back to none. Reload the tab: no Gap.
 
+### Panel
+- [ ] With the tool on, press `p`. A panel opens beside the Video (at normal window width, over the suggestions column, not over the Video), listing "Markers" in time order (each with the number key that jumps to it) and "Loops" with their start–end. YouTube's own `p` doesn't also fire. Press `p` again: it closes. Holding `p` toggles only once.
+- [ ] With the tool off, `p` goes back to YouTube. Switch the tool off with the panel open: it closes.
+- [ ] In theater mode, and in fullscreen, the panel still opens (at the window's right edge, below the badge) and the badge is still visible.
+- [ ] Add a Marker with `m` and make a Loop with `[` `]` while the panel is open: they appear in it straight away. Trim the Loop with `,` / `.`: its times change. `L`: the Active Loop's highlight goes away and comes back.
+- [ ] Click a Marker's time: the Video jumps there, with a "Jumped to …" pop-up. Make 10 Markers: the tenth has no number, and clicking it still jumps. Clicking a Marker past the Active Loop's end switches the Loop off (pop-up says so).
+- [ ] Click a Marker's name, type "bar 9 fill" and press `Enter`: the name changes. Type in the field and press `Escape`: the old name stays. Clear the name and press `Enter`: the old name stays. Click away from the field instead of pressing `Enter`: the new name is kept.
+- [ ] While typing in a name field, letters, `Space` and `` ` `` are typed as text: the tool and YouTube's own keys (`m`, `k`, `f`, `Space`) don't react.
+- [ ] After clicking any panel button (jump, activate, ×), the tool's keys (`Space`, `m`, `a`) still work without clicking the Video first.
+- [ ] Click a Loop's times: it becomes the Active Loop (highlighted, shown on the badge), the Video goes to its start and repeats it. Click another Loop: it replaces the first (only one is highlighted).
+- [ ] Rename a Loop: the badge shows the new name.
+- [ ] Click `×` on a Marker: it disappears and the number keys follow the new order. Click `×` on the Active Loop: looping stops. Add a Marker after deleting the highest-numbered one: it gets the next unused number.
+- [ ] Reload the tab, press `` ` `` then `p`: the renames and deletes are still there.
+- [ ] Extension storage: the Video's record shows the new names and no deleted Markers or Loops.
+
 ### Typing in text fields
 - [ ] Switch on, click the search box (or a comment box) and type `` ` `` and spaces. They are typed as normal and the tool doesn't react.
 
