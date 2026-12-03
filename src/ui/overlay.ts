@@ -1,6 +1,5 @@
 import { pluralize } from '../controller/format';
-import type { PanelPositionStore } from '../adapters/panel-position-store';
-import { PANEL_MARGIN, panelPosition, type Point } from './panel-position';
+import { PANEL_MARGIN, panelPosition, type PanelPositionStore, type Point } from './panel-position';
 import { createPracticeBar } from './practice-bar';
 import type { LegendGroup, LibraryEntry, LibraryExport, LibraryView, PanelCommand, PanelView, ViewState } from '../controller/practice-controller';
 
@@ -37,6 +36,7 @@ const STYLE = `
                    background: rgba(255, 255, 255, 0.08); border-bottom: 1px solid rgba(255, 255, 255, 0.15);
                    font-size: 12px; font-weight: 600; cursor: grab; user-select: none; touch-action: none; }
   .panel .header.dragging { cursor: grabbing; }
+  .panel .header.fixed { cursor: default; }
   .panel .header .grip { letter-spacing: 2px; opacity: 0.6; }
   .panel .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 10px 12px; }
   .panel h3 { margin: 10px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #f59e0b; }
@@ -107,6 +107,19 @@ export const YOUTUBE_LAYOUT: OverlayLayout = { site: 'youtube', badge: 'left', r
 /** Instagram's mute button sits in the Reel's bottom right corner. */
 export const INSTAGRAM_LAYOUT: OverlayLayout = { site: 'instagram', badge: 'center', rightClearance: 72, barOffset: 0, barInsetRight: 72 };
 
+/**
+ * Keeps clicks on a clickable part of the overlay from reaching the site (which would, say, pause the
+ * Video), and from taking keyboard focus, so the tool's keys keep working straight afterwards.
+ */
+function isolateFromSite(element: HTMLElement) {
+  for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'touchstart', 'touchend']) {
+    element.addEventListener(type, (event) => {
+      event.stopPropagation();
+      if (type === 'mousedown' || type === 'pointerdown') event.preventDefault();
+    });
+  }
+}
+
 export interface Overlay {
   /** Draws the view state over `anchor` (the Video), or over the whole window if there is none. */
   render(view: ViewState, anchor: Element | null): void;
@@ -154,13 +167,7 @@ export function createOverlay(
   const panelBody = shadow.querySelector<HTMLElement>('.panel .body')!;
 
   // The `?` button is the badge's only clickable part, and its clicks never reach the site (Instagram would pause the Reel).
-  for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'touchstart', 'touchend']) {
-    legendButton.addEventListener(type, (event) => {
-      event.stopPropagation();
-      // Not focusing the button keeps the tool's keys working straight afterwards.
-      if (type === 'mousedown' || type === 'pointerdown') event.preventDefault();
-    });
-  }
+  isolateFromSite(legendButton);
   legendButton.addEventListener('click', onToggleLegend);
 
   // Keys typed into the panel (renaming) belong to the panel: keep them from the site's own shortcuts.
@@ -348,8 +355,8 @@ export function createOverlay(
 
   /** Where the musician put the panel, kept inside the window; null if automatic placement applies. */
   function manualPosition(): Point | null {
-    // Nothing to measure (this runs every tick) unless the musician's position applies.
-    if (!savedPosition || document.fullscreenElement) return null;
+    // Nothing to measure (this runs every tick) unless the musician has chosen a position.
+    if (!savedPosition) return null;
     // Measured with the tallest the panel can be on screen, so a long list doesn't push it off the bottom.
     panel.style.maxHeight = `${Math.max(120, window.innerHeight - 2 * PANEL_MARGIN)}px`;
     return panelPosition({
@@ -363,6 +370,8 @@ export function createOverlay(
   /** Where the musician's position says, else beside the Video if there is room, else below it, so it doesn't cover it; failing both, over its right edge. */
   function placePanel(anchor: DOMRect | undefined) {
     lastAnchor = anchor;
+    // Not draggable in full-screen, so don't look it.
+    panelHeader.classList.toggle('fixed', document.fullscreenElement !== null);
     const manual = manualPosition();
     if (manual) {
       panel.style.left = `${manual.left}px`;
@@ -398,12 +407,7 @@ export function createOverlay(
     panelHeader.classList.remove('dragging');
     if (moved && savedPosition) void positions.save(savedPosition);
   }
-  for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'touchstart', 'touchend']) {
-    panelHeader.addEventListener(type, (event) => {
-      event.stopPropagation();
-      if (type === 'mousedown' || type === 'pointerdown') event.preventDefault();
-    });
-  }
+  isolateFromSite(panelHeader);
   panelHeader.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || document.fullscreenElement) return;
     const rect = panel.getBoundingClientRect();
@@ -419,9 +423,13 @@ export function createOverlay(
     drag.moved = true;
     positionTouched = true;
     panelHeader.classList.add('dragging');
-    // Kept inside the window as it goes, so dragging against an edge doesn't build up a hidden offset.
     savedPosition = { left: drag.origin.left + dx, top: drag.origin.top + dy };
     savedPosition = manualPosition() ?? savedPosition;
+    // Kept inside the window as it goes: carry on from where the panel actually is, so dragging against an edge
+    // doesn't build up a hidden offset to drag back through.
+    drag.origin = savedPosition;
+    drag.startX = event.clientX;
+    drag.startY = event.clientY;
     placePanel(lastAnchor);
   });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) panelHeader.addEventListener(type, endDrag);

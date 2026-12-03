@@ -1,13 +1,5 @@
 import { browser } from 'wxt/browser';
-import type { Point } from '../ui/panel-position';
-
-/** Where the musician put the panel on one site. Not part of any Video's record. */
-export interface PanelPositionStore {
-  /** The saved position, or null if there is none (or it can't be read). */
-  load(): Promise<Point | null>;
-  save(position: Point): Promise<void>;
-  clear(): Promise<void>;
-}
+import type { PanelPositionStore, Point } from '../ui/panel-position';
 
 /** Keeps one position per site in `browser.storage.local`, under a key that is never a Video's. */
 export function createChromePanelPositionStore(site: string): PanelPositionStore {
