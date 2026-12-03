@@ -1,6 +1,6 @@
 import { pluralize } from '../controller/format';
 import { createPracticeBar } from './practice-bar';
-import type { LibraryEntry, LibraryExport, LibraryView, PanelCommand, PanelView, ViewState } from '../controller/practice-controller';
+import type { LegendGroup, LibraryEntry, LibraryExport, LibraryView, PanelCommand, PanelView, ViewState } from '../controller/practice-controller';
 
 const STYLE = `
   :host { all: initial; }
@@ -12,6 +12,16 @@ const STYLE = `
   .badge b { color: #f59e0b; margin-right: 6px; }
   .badge .speed, .badge .loop, .badge .gap { margin-left: 8px; opacity: 0.85; }
   .badge .loop, .badge .gap { color: #f59e0b; opacity: 1; }
+  .badge .help { margin: 0 0 0 10px; padding: 0; width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.45);
+                 background: transparent; color: inherit; font: inherit; font-size: 12px; line-height: 1; cursor: pointer; pointer-events: auto; }
+  .badge .help:hover, .badge .help.on { background: rgba(245, 158, 11, 0.4); }
+  .legend { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); box-sizing: border-box;
+            max-width: 92%; max-height: 92%; overflow: hidden; padding: 12px 16px; border-radius: 10px;
+            background: rgba(0, 0, 0, 0.85); border: 1px solid rgba(255, 255, 255, 0.25); columns: 230px 2; column-gap: 24px; }
+  .legend .group { break-inside: avoid; margin-bottom: 10px; }
+  .legend h3 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: #f59e0b; }
+  .legend .row { display: flex; gap: 10px; margin-bottom: 2px; }
+  .legend kbd { flex: none; min-width: 52px; font: inherit; font-weight: 600; color: #f59e0b; }
   .layer.badge-center .badge { left: 50%; transform: translateX(-50%); }
   .popup { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%);
            padding: 8px 14px; border-radius: 8px; background: rgba(0, 0, 0, 0.8);
@@ -95,6 +105,8 @@ export function createOverlay(
   onCommand: (command: PanelCommand) => void,
   /** Called with the moment picked by clicking or dragging on the Practice Bar. */
   onScrub: (moment: number) => void,
+  /** Called when the badge's `?` button is clicked. */
+  onToggleLegend: () => void,
   onExport: () => void,
   /** Called when a Library entry is clicked to open it in this tab, which reloads the page. */
   onOpenEntry: () => void,
@@ -105,7 +117,8 @@ export function createOverlay(
   shadow.innerHTML = `
     <style>${STYLE}</style>
     <div class="layer">
-      <div class="badge" hidden><b>Tiny Steps</b><span class="moment"></span><span class="speed"></span><span class="loop"></span><span class="gap"></span></div>
+      <div class="badge" hidden><b>Tiny Steps</b><span class="moment"></span><span class="speed"></span><span class="loop"></span><span class="gap"></span><button class="help" type="button" tabindex="-1" title="Show the keys (?)">?</button></div>
+      <div class="legend" hidden></div>
       <div class="popup" hidden></div>
     </div>
     <div class="panel" hidden></div>`;
@@ -119,8 +132,20 @@ export function createOverlay(
   const speed = shadow.querySelector<HTMLElement>('.speed')!;
   const loop = shadow.querySelector<HTMLElement>('.loop')!;
   const gap = shadow.querySelector<HTMLElement>('.gap')!;
+  const help = shadow.querySelector<HTMLElement>('.help')!;
+  const legend = shadow.querySelector<HTMLElement>('.legend')!;
   const popup = shadow.querySelector<HTMLElement>('.popup')!;
   const panel = shadow.querySelector<HTMLElement>('.panel')!;
+
+  // The `?` button is the badge's only clickable part, and its clicks never reach the site (Instagram would pause the Reel).
+  for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'touchstart', 'touchend']) {
+    help.addEventListener(type, (event) => {
+      event.stopPropagation();
+      // Not focusing the button keeps the tool's keys working straight afterwards.
+      if (type === 'mousedown' || type === 'pointerdown') event.preventDefault();
+    });
+  }
+  help.addEventListener('click', onToggleLegend);
 
   // Keys typed into the panel (renaming) belong to the panel: keep them from the site's own shortcuts.
   for (const type of ['keydown', 'keyup', 'keypress']) panel.addEventListener(type, (event) => event.stopPropagation());
@@ -128,6 +153,36 @@ export function createOverlay(
   panel.addEventListener('mousedown', (event) => {
     if ((event.target as Element).closest('button')) event.preventDefault();
   });
+
+  /** What the Legend currently shows, so it is only rebuilt when something changed. */
+  let drawnLegend = '';
+  function renderLegend(groups: LegendGroup[]) {
+    const signature = JSON.stringify(groups);
+    if (signature === drawnLegend) return;
+    drawnLegend = signature;
+    legend.replaceChildren(
+      ...groups.map(({ title, rows }) => {
+        const group = document.createElement('div');
+        group.className = 'group';
+        const heading = document.createElement('h3');
+        heading.textContent = title;
+        group.append(
+          heading,
+          ...rows.map(({ keys, action }) => {
+            const row = document.createElement('div');
+            row.className = 'row';
+            const key = document.createElement('kbd');
+            key.textContent = keys;
+            const label = document.createElement('span');
+            label.textContent = action;
+            row.append(key, label);
+            return row;
+          }),
+        );
+        return group;
+      }),
+    );
+  }
 
   /** What the panel currently shows, so it is only rebuilt when something changed (not every tick). */
   let drawnPanel = '';
@@ -297,6 +352,10 @@ export function createOverlay(
       speed.textContent = view.badge?.speed ?? '';
       loop.textContent = view.badge?.loop ?? '';
       gap.textContent = view.badge?.gap ?? '';
+      help.classList.toggle('on', view.legend !== null);
+      legend.hidden = !view.legend;
+      if (view.legend) renderLegend(view.legend);
+      else drawnLegend = '';
       popup.hidden = view.popup === null;
       popup.textContent = view.popup ?? '';
 

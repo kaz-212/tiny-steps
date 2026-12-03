@@ -112,6 +112,14 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 - [ ] Clicking or dragging the bar never pauses, mutes or otherwise reaches YouTube (no play/pause toggle, no controls popping up or seek preview from the click).
 - [ ] Switch the tool off: the bar disappears. On the YouTube home page (no Video) there is no bar.
 
+### Legend
+- [ ] Switch on: a pop-up reads "Press ? for keys, P for the panel". With the tool on, the badge ends with a small round `?` button.
+- [ ] Press `?`: a Legend card appears over the middle of the Video, with Playback, Markers, Loops and View groups, listing every key (including `?` itself, "Show / hide this list"). The Video keeps playing. Press `?` again: it goes. YouTube's own `?` (its shortcuts dialog) doesn't also open.
+- [ ] Click the badge's `?` button: the Legend opens and closes the same way, and the Video doesn't pause or change. After clicking it, `Space`, `m` and `?` still work without clicking the Video first.
+- [ ] With the Legend open, use the tool as normal (`m`, `Space`, `a`): the Legend stays and doesn't block clicks on the Video. Switch the tool off: it goes, and doesn't come back when switched on again.
+- [ ] In a small player (default view in a narrow window) the Legend stays inside the Video (its groups sit in two columns).
+- [ ] The Legend's rows match the keys: try a few and check they do what the row says.
+
 ### Typing in text fields
 - [ ] Switch on, click the search box (or a comment box) and type `` ` `` and spaces. They are typed as normal and the tool doesn't react.
 
@@ -176,6 +184,11 @@ Instagram layout in `src/ui/overlay.ts` (where the badge, panel and Practice Bar
 - [ ] With a Loop active, click past its end: the Loop switches off with a pop-up.
 - [ ] Add a Marker late in a Reel without waiting for it to play there: click the bar to the later moment, then `m`.
 - [ ] Scroll to the next Reel: the bar follows the Reel on screen, with that Reel's own Markers and Loops.
+
+### Legend
+- [ ] The badge ends with a `?` button; clicking it opens and closes the Legend over the middle of the Reel, and the Reel doesn't pause, mute or like (clicking the badge's other parts is unaffected: the rest of the badge isn't clickable).
+- [ ] Press `?`: same as the button. Switch on: the "Press ? for keys, P for the panel" pop-up shows.
+- [ ] Scroll to the next Reel with the Legend open: it stays, centred on the Reel on screen.
 
 ### Scrolling to the next Reel
 - [ ] On the Reels tab, switch the tool on, then scroll down through several Reels without pressing `` ` ``. The tool stays on, the badge follows the Reel on screen, and `Space` pauses that Reel, not the one scrolled past.

@@ -2434,7 +2434,7 @@ describe('Practice Controller', () => {
         await controller.exportLibrary(() => {
           popupWhileSaving = controller.view().popup;
         });
-        expect(popupWhileSaving).toBeNull();
+        expect(popupWhileSaving).not.toBe('Exported 2 Videos');
         expect(controller.view().popup).toBe('Exported 2 Videos');
 
         store.records.delete('youtube:bbbbbbbbbbb');
@@ -2668,6 +2668,177 @@ describe('Practice Controller', () => {
     });
   });
 
+  describe('the Legend', () => {
+    const press = (key: string, shift = false) => controller.keyPress({ key, shift });
+    const rows = () => (controller.view().legend ?? []).flatMap((group) => group.rows);
+
+    /** The keys a Legend row stands for, as `KeyboardEvent.key` values (`1–9` is tried at both ends). */
+    const keysOf = (row: { keys: string }) =>
+      row.keys.split(' / ').flatMap((text) => (text === 'Space' ? [' '] : text === '1–9' ? ['1', '9'] : [text]));
+
+    beforeEach(() => {
+      press('`');
+    });
+
+    it('is hidden until asked for', () => {
+      expect(controller.view().legend).toBeNull();
+    });
+
+    it('is shown and hidden by the ? key, matched by character (Shift is how it is typed)', () => {
+      expect(press('?', true)).toEqual({ handled: true });
+      expect(controller.view().legend).not.toBeNull();
+
+      expect(press('?', true)).toEqual({ handled: true });
+      expect(controller.view().legend).toBeNull();
+    });
+
+    it('is shown and hidden by the badge button', () => {
+      controller.toggleLegend();
+      expect(controller.view().legend).not.toBeNull();
+
+      controller.toggleLegend();
+      expect(controller.view().legend).toBeNull();
+    });
+
+    it('toggles once while ? is held down', () => {
+      controller.keyPress({ key: '?', shift: true });
+      expect(controller.keyPress({ key: '?', shift: true, repeat: true })).toEqual({ handled: true });
+
+      expect(controller.view().legend).not.toBeNull();
+    });
+
+    it("doesn't touch playback", () => {
+      player.moment = 12;
+      player.isPaused = false;
+
+      press('?', true);
+      press('?', true);
+
+      expect(player.moment).toBe(12);
+      expect(player.isPaused).toBe(false);
+      expect(controller.view().badge).toMatchObject({ moment: '0:12.0' });
+    });
+
+    it('opens even with no Video on the page', async () => {
+      await controller.videoChanged(null);
+
+      press('?', true);
+
+      expect(controller.view().legend).not.toBeNull();
+    });
+
+    it('goes away when the tool is switched off, and stays away when it is switched back on', () => {
+      press('?', true);
+
+      press('`');
+      expect(controller.view().legend).toBeNull();
+
+      press('`');
+      expect(controller.view().legend).toBeNull();
+    });
+
+    it('is left alone by ? and the badge button while the tool is off', () => {
+      press('`');
+
+      expect(press('?', true)).toEqual({ handled: false });
+      controller.toggleLegend();
+
+      press('`');
+      expect(controller.view().legend).toBeNull();
+    });
+
+    it('stays open as the musician plays on', () => {
+      press('?', true);
+
+      press('m');
+      press(' ');
+      press('a');
+
+      expect(controller.view().legend).not.toBeNull();
+    });
+
+    it('groups the keys into Playback, Markers, Loops and View', () => {
+      press('?', true);
+
+      expect(controller.view().legend?.map((group) => group.title)).toEqual(['Playback', 'Markers', 'Loops', 'View']);
+    });
+
+    it('lists every key in the keymap, grouped', () => {
+      press('?', true);
+
+      expect(controller.view().legend).toEqual([
+        {
+          title: 'Playback',
+          rows: [
+            { keys: '`', action: 'Tool on / off' },
+            { keys: 'Space', action: 'Play / pause (also cancels a running Gap)' },
+            { keys: 'A / S', action: 'Nudge −0.1s / +0.1s' },
+            { keys: 'Z / X', action: 'Nudge −1s / +1s (Shift: 5s)' },
+            { keys: '- / =', action: 'Speed −5% / +5%' },
+          ],
+        },
+        {
+          title: 'Markers',
+          rows: [
+            { keys: 'M', action: 'Add a Marker here' },
+            { keys: '1–9', action: 'Jump to Marker 1–9' },
+          ],
+        },
+        {
+          title: 'Loops',
+          rows: [
+            { keys: '[ / ]', action: 'Set Loop start / end' },
+            { keys: 'L', action: 'Active Loop off, or the latest Loop back on' },
+            { keys: 'R', action: 'Back to the start of the Active Loop' },
+            { keys: ', / .', action: "Move the Active Loop's start −0.1s / +0.1s" },
+            { keys: '< / >', action: "Move the Active Loop's end −0.1s / +0.1s" },
+            { keys: 'G', action: 'Gap: none → 1 → 2 → 3s → none' },
+          ],
+        },
+        {
+          title: 'View',
+          rows: [
+            { keys: 'P', action: 'Show / hide the panel' },
+            { keys: '?', action: 'Show / hide this list' },
+          ],
+        },
+      ]);
+    });
+
+    it('says that ? hides it again', () => {
+      press('?', true);
+
+      expect(rows()).toContainEqual({ keys: '?', action: 'Show / hide this list' });
+    });
+
+    it('lists only keys the tool answers to', () => {
+      press('?', true);
+      const listed = rows().flatMap(keysOf);
+
+      // The key that switches the tool off goes last, since the rest only work while it is on.
+      for (const key of [...listed.filter((each) => each !== '`'), '`']) {
+        expect(controller.keyPress({ key, shift: false }), `key ${key}`).toEqual({ handled: true });
+      }
+    });
+  });
+
+  describe('the hint on switching on', () => {
+    it('shows "Press ? for keys, P for the panel" when switching on with a Video', () => {
+      controller.keyPress({ key: '`', shift: false });
+
+      expect(controller.view().popup).toBe('Press ? for keys, P for the panel');
+    });
+
+    it('goes away after its couple of seconds', () => {
+      controller.keyPress({ key: '`', shift: false });
+
+      clock.advance(2000);
+      controller.tick();
+
+      expect(controller.view().popup).toBeNull();
+    });
+  });
+
   describe('holding a key down', () => {
     it('does not flip Space or backtick back and forth, but still keeps them from the site', () => {
       controller.keyPress({ key: '`', shift: false });
@@ -2732,8 +2903,10 @@ describe('Practice Controller', () => {
       expect(player.isPaused).toBe(false);
     });
 
-    it('stays on, with no pop-up, when the next Video has not loaded yet', () => {
+    it('stays on, with no "No Video found" pop-up, when the next Video has not loaded yet', () => {
       controller.keyPress({ key: '`', shift: false });
+      clock.advance(2000);
+      controller.tick();
 
       controller.videoChanged(null);
 

@@ -44,6 +44,10 @@ export function runTool(watchVideo: WatchVideo, layout: OverlayLayout) {
         controller.scrubTo(moment);
         render();
       },
+      () => {
+        controller.toggleLegend();
+        render();
+      },
       () => void controller.exportLibrary(downloadFile).then(render),
       markResume,
       layout,
