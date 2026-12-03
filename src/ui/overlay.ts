@@ -12,9 +12,9 @@ const STYLE = `
   .badge b { color: #f59e0b; margin-right: 6px; }
   .badge .speed, .badge .loop, .badge .gap { margin-left: 8px; opacity: 0.85; }
   .badge .loop, .badge .gap { color: #f59e0b; opacity: 1; }
-  .badge .help { margin: 0 0 0 10px; padding: 0; width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.45);
+  .badge .legend-button { margin: 0 0 0 10px; padding: 0; width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.45);
                  background: transparent; color: inherit; font: inherit; font-size: 12px; line-height: 1; cursor: pointer; pointer-events: auto; }
-  .badge .help:hover, .badge .help.on { background: rgba(245, 158, 11, 0.4); }
+  .badge .legend-button:hover, .badge .legend-button.on { background: rgba(245, 158, 11, 0.4); }
   .legend { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); box-sizing: border-box;
             max-width: 92%; max-height: 92%; overflow: hidden; padding: 12px 16px; border-radius: 10px;
             background: rgba(0, 0, 0, 0.85); border: 1px solid rgba(255, 255, 255, 0.25); columns: 230px 2; column-gap: 24px; }
@@ -117,7 +117,7 @@ export function createOverlay(
   shadow.innerHTML = `
     <style>${STYLE}</style>
     <div class="layer">
-      <div class="badge" hidden><b>Tiny Steps</b><span class="moment"></span><span class="speed"></span><span class="loop"></span><span class="gap"></span><button class="help" type="button" tabindex="-1" title="Show the keys (?)">?</button></div>
+      <div class="badge" hidden><b>Tiny Steps</b><span class="moment"></span><span class="speed"></span><span class="loop"></span><span class="gap"></span><button class="legend-button" type="button" tabindex="-1" title="Show the keys (?)">?</button></div>
       <div class="legend" hidden></div>
       <div class="popup" hidden></div>
     </div>
@@ -132,20 +132,20 @@ export function createOverlay(
   const speed = shadow.querySelector<HTMLElement>('.speed')!;
   const loop = shadow.querySelector<HTMLElement>('.loop')!;
   const gap = shadow.querySelector<HTMLElement>('.gap')!;
-  const help = shadow.querySelector<HTMLElement>('.help')!;
+  const legendButton = shadow.querySelector<HTMLElement>('.legend-button')!;
   const legend = shadow.querySelector<HTMLElement>('.legend')!;
   const popup = shadow.querySelector<HTMLElement>('.popup')!;
   const panel = shadow.querySelector<HTMLElement>('.panel')!;
 
   // The `?` button is the badge's only clickable part, and its clicks never reach the site (Instagram would pause the Reel).
   for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'touchstart', 'touchend']) {
-    help.addEventListener(type, (event) => {
+    legendButton.addEventListener(type, (event) => {
       event.stopPropagation();
       // Not focusing the button keeps the tool's keys working straight afterwards.
       if (type === 'mousedown' || type === 'pointerdown') event.preventDefault();
     });
   }
-  help.addEventListener('click', onToggleLegend);
+  legendButton.addEventListener('click', onToggleLegend);
 
   // Keys typed into the panel (renaming) belong to the panel: keep them from the site's own shortcuts.
   for (const type of ['keydown', 'keyup', 'keypress']) panel.addEventListener(type, (event) => event.stopPropagation());
@@ -352,7 +352,7 @@ export function createOverlay(
       speed.textContent = view.badge?.speed ?? '';
       loop.textContent = view.badge?.loop ?? '';
       gap.textContent = view.badge?.gap ?? '';
-      help.classList.toggle('on', view.legend !== null);
+      legendButton.classList.toggle('on', view.legend !== null);
       legend.hidden = !view.legend;
       if (view.legend) renderLegend(view.legend);
       else drawnLegend = '';

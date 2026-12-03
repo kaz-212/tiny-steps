@@ -186,7 +186,7 @@ Instagram layout in `src/ui/overlay.ts` (where the badge, panel and Practice Bar
 - [ ] Scroll to the next Reel: the bar follows the Reel on screen, with that Reel's own Markers and Loops.
 
 ### Legend
-- [ ] The badge ends with a `?` button; clicking it opens and closes the Legend over the middle of the Reel, and the Reel doesn't pause, mute or like (clicking the badge's other parts is unaffected: the rest of the badge isn't clickable).
+- [ ] The badge ends with a `?` button; clicking it opens and closes the Legend over the middle of the Reel, and the Reel doesn't pause, mute or like.
 - [ ] Press `?`: same as the button. Switch on: the "Press ? for keys, P for the panel" pop-up shows.
 - [ ] Scroll to the next Reel with the Legend open: it stays, centred on the Reel on screen.
 

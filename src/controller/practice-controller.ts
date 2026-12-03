@@ -622,6 +622,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
       resetSpeed(player);
       gapSeconds = 0;
       legendOpen = false;
+      popup = null;
       closePanel();
       unloadSaved();
       return;
@@ -644,6 +645,9 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
     else player.pause();
   }
 
+  const runNudge = ({ key, shift }: KeyPress, target: Player | null) => nudge(target!, NUDGES[key.toLowerCase()]!(shift));
+  const runTrim = ({ key }: KeyPress) => withSaved((target) => trimLoop(target, LOOP_TRIMS[key]!));
+
   /** In the order the Legend shows them, grouped. Keys act only while the tool is on, except the one that switches it on. */
   const keymap: KeyBinding[] = [
     { group: 'Playback', keys: '`', action: 'Tool on / off', matches: keyIs('`'), alwaysOn: true, run: toggleTool },
@@ -653,11 +657,11 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
     },
     {
       group: 'Playback', keys: 'A / S', action: 'Nudge −0.1s / +0.1s', matches: keyIs('a', 's'), needsVideo: true, repeats: true,
-      run: ({ key, shift }, target) => nudge(target!, NUDGES[key.toLowerCase()]!(shift)),
+      run: runNudge,
     },
     {
       group: 'Playback', keys: 'Z / X', action: 'Nudge −1s / +1s (Shift: 5s)', matches: keyIs('z', 'x'), needsVideo: true, repeats: true,
-      run: ({ key, shift }, target) => nudge(target!, NUDGES[key.toLowerCase()]!(shift)),
+      run: runNudge,
     },
     {
       group: 'Playback', keys: '- / =', action: 'Speed −5% / +5%', matches: keyIs('-', '='), needsVideo: true, repeats: true,
@@ -682,15 +686,15 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
     },
     {
       group: 'Loops', keys: ', / .', action: "Move the Active Loop's start −0.1s / +0.1s", matches: keyIs(',', '.'), needsVideo: true, repeats: true,
-      run: ({ key }) => withSaved((target) => trimLoop(target, LOOP_TRIMS[key]!)),
+      run: runTrim,
     },
     {
       group: 'Loops', keys: '< / >', action: "Move the Active Loop's end −0.1s / +0.1s", matches: keyIs('<', '>'), needsVideo: true, repeats: true,
-      run: ({ key }) => withSaved((target) => trimLoop(target, LOOP_TRIMS[key]!)),
+      run: runTrim,
     },
     { group: 'Loops', keys: 'G', action: 'Gap: none → 1 → 2 → 3s → none', matches: keyIs('g'), needsVideo: true, run: cycleGap },
     { group: 'View', keys: 'P', action: 'Show / hide the panel', matches: keyIs('p'), run: togglePanel },
-    { group: 'View', keys: '?', action: 'Show / hide this list', matches: keyIs('?'), run: toggleLegend },
+    { group: 'View', keys: '?', action: 'Show / hide this list', matches: keyIs('?'), run: flipLegend },
   ];
 
   /** The Legend: the keymap's rows under their headings, in the keymap's order. */
@@ -704,7 +708,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
     return groups;
   }
 
-  function toggleLegend() {
+  function flipLegend() {
     legendOpen = !legendOpen;
   }
 
@@ -759,7 +763,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
       if (on && player) moveWithinVideo(player, moment);
     },
     toggleLegend() {
-      if (on) toggleLegend();
+      if (on) flipLegend();
     },
     tick() {
       expirePopup();

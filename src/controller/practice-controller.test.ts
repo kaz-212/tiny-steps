@@ -2430,11 +2430,13 @@ describe('Practice Controller', () => {
 
       it('confirms with a pop-up once the file has been handed over', async () => {
         keep(savedRecord({ videoId: OTHER_ID }), savedRecord({ videoId: 'youtube:bbbbbbbbbbb' }));
+        clock.advance(2000);
+        controller.tick();
         let popupWhileSaving: string | null = 'not saved';
         await controller.exportLibrary(() => {
           popupWhileSaving = controller.view().popup;
         });
-        expect(popupWhileSaving).not.toBe('Exported 2 Videos');
+        expect(popupWhileSaving).toBeNull();
         expect(controller.view().popup).toBe('Exported 2 Videos');
 
         store.records.delete('youtube:bbbbbbbbbbb');
@@ -2827,6 +2829,14 @@ describe('Practice Controller', () => {
       controller.keyPress({ key: '`', shift: false });
 
       expect(controller.view().popup).toBe('Press ? for keys, P for the panel');
+    });
+
+    it('goes away at once if the tool is switched off again', () => {
+      controller.keyPress({ key: '`', shift: false });
+
+      controller.keyPress({ key: '`', shift: false });
+
+      expect(controller.view().popup).toBeNull();
     });
 
     it('goes away after its couple of seconds', () => {
