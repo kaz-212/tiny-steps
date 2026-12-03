@@ -15,7 +15,7 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 
 ### Switching on and off
 - [ ] Press `` ` ``. A badge appears on the Video showing "Tiny Steps" and the current moment, and the moment keeps up as the Video plays.
-- [ ] Press `Space`. The Video pauses; press again and it plays. YouTube's own play/pause doesn't also fire (no double toggle).
+- [ ] Press `Space`. The Video pauses; press again and it plays. YouTube's own play/pause doesn't also fire (no double toggle, including when you release the key).
 - [ ] Hold `Space` down. The Video pauses once and stays paused (no flicker, no 2x-speed from YouTube).
 - [ ] Press `m`. YouTube still mutes (the tool doesn't use `m` yet, so it is left for the site).
 - [ ] Press `` ` `` again. The badge disappears and YouTube's own keys work again.

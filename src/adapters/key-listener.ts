@@ -8,6 +8,10 @@ export function listenForKeys(
   handle: (press: KeyPress) => KeyResult,
   onHandled: () => void,
 ): () => void {
+  // Sites also act on keyup (YouTube toggles play/pause on Space's keyup), so a key the tool
+  // handled on the way down must be kept from the site on the way up too.
+  const handledCodes = new Set<string>();
+
   function onKeyDown(event: KeyboardEvent) {
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
     if (isTypingTarget(event)) return;
@@ -15,13 +19,24 @@ export function listenForKeys(
     const { handled } = handle({ key: keyOf(event), shift: event.shiftKey, repeat: event.repeat });
     if (!handled) return;
 
+    handledCodes.add(event.code);
     event.preventDefault();
     event.stopImmediatePropagation();
     onHandled();
   }
 
+  function onKeyUp(event: KeyboardEvent) {
+    if (!handledCodes.delete(event.code)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+
   window.addEventListener('keydown', onKeyDown, { capture: true });
-  return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
+  window.addEventListener('keyup', onKeyUp, { capture: true });
+  return () => {
+    window.removeEventListener('keydown', onKeyDown, { capture: true });
+    window.removeEventListener('keyup', onKeyUp, { capture: true });
+  };
 }
 
 function isTypingTarget(event: KeyboardEvent): boolean {
