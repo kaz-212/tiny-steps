@@ -99,6 +99,18 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 - [ ] Press `m` and click "Export" straight away: the file holds the new Marker.
 - [ ] Switch the tool off with the panel open: it closes, and nothing about the Library stays on screen.
 
+### Practice Bar
+- [ ] With the tool on and the mouse away from the Video, a 3px strip shows at the Video's bottom edge: playhead, the Active Loop in amber, short Marker ticks, no numbers. With no Loops or Markers it is just the track and playhead.
+- [ ] Move the mouse over the Video: the strip grows into the full bar, sitting just above YouTube's own controls (their play, volume and settings buttons are not covered and still work). Move the mouse off the Video: it shrinks back.
+- [ ] Each Marker is a thin tick with its small number (1–9) above it, matching keys `1`–`9` (time order). The tenth and later Markers have a tick but no number. Add and delete Markers (`m`, panel `×`): the ticks follow.
+- [ ] Every Loop is a shaded range and the Active Loop is outlined in amber. `L` moves the outline off and on; making a second Loop moves it. Trim with `,` `.` `<` `>`: the Active Loop's edges visibly move.
+- [ ] With the mouse over the bar, a small readout above it shows the moment under the mouse (and follows it).
+- [ ] Click the bar: the Video moves there, playing or paused (and stays so). Drag along it: the Video follows. Dragging past the left or right end stops at 0:00 and the end of the Video, and the bar stays full until you let go, even with the mouse off the Video.
+- [ ] Click a few pixels either side of a Marker's tick: the Video lands exactly on that Marker's moment (check the badge). A click farther away lands where you clicked.
+- [ ] With a Loop active, click past its end: the Loop switches off with a pop-up ("… switched off (moved past its end)"). Clicking inside it, before it, or at its end leaves it on.
+- [ ] Clicking or dragging the bar never pauses, mutes or otherwise reaches YouTube (no play/pause toggle, no controls popping up or seek preview from the click).
+- [ ] Switch the tool off: the bar disappears. On the YouTube home page (no Video) there is no bar.
+
 ### Typing in text fields
 - [ ] Switch on, click the search box (or a comment box) and type `` ` `` and spaces. They are typed as normal and the tool doesn't react.
 
@@ -119,7 +131,7 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 
 Needs a logged-in Instagram session. Instagram changes its page without notice: if something here
 stops working, the fix belongs in `src/adapters/instagram-finder.ts` (finding the Video) or the
-Instagram layout in `src/ui/overlay.ts` (where the badge and panel sit).
+Instagram layout in `src/ui/overlay.ts` (where the badge, panel and Practice Bar sit).
 
 ### Off by default
 - [ ] Open a Reel (`instagram.com/reel/<code>/`). No badge appears, and Instagram's own keys work (`m` mutes, `Space` plays/pauses).
@@ -153,6 +165,15 @@ Instagram layout in `src/ui/overlay.ts` (where the badge and panel sit).
 - [ ] Open a YouTube entry from the Library on Instagram (or the reverse): the page loads that Video with the tool off and the panel closed. Only a Library entry on the same site keeps the tool on, because the note that carries it across the load is kept per site.
 - [ ] Click "Export": the file downloads and includes the Reels (`instagram:<code>` IDs and addresses).
 - [ ] Extension storage: the Reel's record has an `instagram:<code>` ID, the address it was last opened at, a title (or none) and its Markers and Loops.
+
+### Practice Bar
+- [ ] With the tool on and the mouse away from the Reel, a 3px strip shows along the Reel's bottom edge with the playhead, the Active Loop in amber and short Marker ticks (no numbers). Instagram has no bar of its own, so this is how far through the Reel you are.
+- [ ] Move the mouse over the Reel: it grows into the full bar at the bottom edge, with Marker numbers (1–9), Loops shaded, the Active Loop outlined in amber and a readout of the moment under the mouse. Move off: it shrinks back.
+- [ ] Click and drag along it: the Reel moves there, playing or paused (and stays so). A click close to a Marker's tick lands exactly on that Marker.
+- [ ] Clicking or dragging the bar never pauses, mutes or likes the Reel, and doesn't open anything.
+- [ ] With a Loop active, click past its end: the Loop switches off with a pop-up.
+- [ ] Add a Marker late in a Reel without waiting for it to play there: click the bar to the later moment, then `m`.
+- [ ] Scroll to the next Reel: the bar follows the Reel on screen, with that Reel's own Markers and Loops.
 
 ### Scrolling to the next Reel
 - [ ] On the Reels tab, switch the tool on, then scroll down through several Reels without pressing `` ` ``. The tool stays on, the badge follows the Reel on screen, and `Space` pauses that Reel, not the one scrolled past.

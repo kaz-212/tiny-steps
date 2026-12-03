@@ -2481,6 +2481,193 @@ describe('Practice Controller', () => {
     });
   });
 
+  describe('the Practice Bar', () => {
+    const press = (key: string, shift = false) => controller.keyPress({ key, shift });
+    const addMarkerAt = (moment: number) => {
+      player.moment = moment;
+      press('m');
+    };
+
+    describe('view state', () => {
+      it('is absent while the tool is off', () => {
+        expect(controller.view().bar).toBeNull();
+      });
+
+      it('is absent with no Video to control', async () => {
+        press('`');
+        await controller.videoChanged(null);
+
+        expect(controller.view().bar).toBeNull();
+      });
+
+      it('carries the Video\'s length and the current moment, which keeps up as it plays', async () => {
+        press('`');
+        await settle();
+        player.moment = 12.5;
+
+        expect(controller.view().bar).toEqual({ length: 60, moment: 12.5, markers: [], loops: [] });
+
+        player.moment = 13;
+        expect(controller.view().bar?.moment).toBe(13);
+      });
+
+      it('lists the Markers in time order, numbered like the keys 1 to 9, and none past the ninth', async () => {
+        press('`');
+        await settle();
+        [50, 5, 20, 1, 2, 3, 4, 6, 7, 8].forEach(addMarkerAt);
+
+        const markers = controller.view().bar?.markers;
+
+        expect(markers?.map((marker) => marker.moment)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 20, 50]);
+        expect(markers?.map((marker) => marker.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, null]);
+      });
+
+      it('lists every Loop, marking the Active Loop', async () => {
+        press('`');
+        await settle();
+        makeLoop(4, 6);
+        makeLoop(10, 12);
+
+        expect(controller.view().bar?.loops).toEqual([
+          { start: 4, end: 6, active: false },
+          { start: 10, end: 12, active: true },
+        ]);
+
+        press('l');
+        expect(controller.view().bar?.loops.map((loop) => loop.active)).toEqual([false, false]);
+      });
+
+      it('shows trimmed Loop edges as they move', async () => {
+        press('`');
+        await settle();
+        makeLoop(4, 6);
+
+        press(',');
+        press('>');
+
+        expect(controller.view().bar?.loops).toEqual([{ start: 3.9, end: 6.1, active: true }]);
+      });
+
+      it('drops a deleted Marker or Loop', async () => {
+        press('`');
+        await settle();
+        addMarkerAt(5);
+        makeLoop(4, 6);
+        const { markers, loops } = controller.view().panel ?? (press('p'), controller.view().panel!);
+
+        controller.panelCommand({ type: 'delete', item: 'marker', id: markers[0]!.id });
+        controller.panelCommand({ type: 'delete', item: 'loop', id: loops[0]!.id });
+
+        expect(controller.view().bar).toMatchObject({ markers: [], loops: [] });
+      });
+
+      it('has the length 0 while the Video\'s length isn\'t known yet', async () => {
+        press('`');
+        await settle();
+        player.length = 0;
+
+        expect(controller.view().bar?.length).toBe(0);
+      });
+    });
+
+    describe('scrubbing to a moment', () => {
+      beforeEach(async () => {
+        press('`');
+        await settle();
+      });
+
+      it('moves the Video there, whether playing or paused, without changing which', () => {
+        controller.scrubTo(25.3);
+        expect(player.moment).toBe(25.3);
+        expect(player.isPaused).toBe(false);
+
+        player.isPaused = true;
+        controller.scrubTo(10);
+        expect(player.moment).toBe(10);
+        expect(player.isPaused).toBe(true);
+      });
+
+      it('stops at the start and the end of the Video', () => {
+        controller.scrubTo(-3);
+        expect(player.moment).toBe(0);
+
+        controller.scrubTo(75);
+        expect(player.moment).toBe(60);
+      });
+
+      it('has no end to stop at while the Video\'s length isn\'t known', () => {
+        player.length = 0;
+
+        controller.scrubTo(75);
+
+        expect(player.moment).toBe(75);
+      });
+
+      it('switches the Active Loop off, saying so, when it lands past its end', () => {
+        makeLoop(4, 6);
+
+        controller.scrubTo(20);
+
+        expect(player.moment).toBe(20);
+        expect(controller.view().badge?.loop).toBeNull();
+        expect(controller.view().bar?.loops).toEqual([{ start: 4, end: 6, active: false }]);
+        expect(controller.view().popup).toBe('Loop 1 switched off (moved past its end)');
+        controller.tick();
+        expect(player.moment).toBe(20);
+      });
+
+      it('keeps the Active Loop on when it lands inside it, before it, or exactly at its end', () => {
+        makeLoop(4, 6);
+
+        for (const moment of [5, 1, 6]) {
+          controller.scrubTo(moment);
+          expect(controller.view().badge?.loop).toBe('Loop 1 0:04.0–0:06.0');
+        }
+        expect(controller.view().popup).toBe('Loop 1 made: 0:04.0–0:06.0');
+      });
+
+      it('does nothing about a Loop that is off', () => {
+        makeLoop(4, 6);
+        press('l');
+
+        controller.scrubTo(20);
+
+        expect(controller.view().popup).toBe('Loop 1 off');
+      });
+
+      it('cancels a running Gap, leaving the Video where it was put', () => {
+        makeLoop(4, 6);
+        for (let i = 0; i < 2; i++) press('g');
+        player.moment = 6;
+        controller.tick();
+        expect(player.isPaused).toBe(true);
+
+        controller.scrubTo(5);
+        clock.advance(5000);
+        controller.tick();
+
+        expect(player.moment).toBe(5);
+        expect(player.isPaused).toBe(true);
+      });
+
+      it('is ignored while the tool is off', () => {
+        press('`');
+        player.moment = 10;
+
+        controller.scrubTo(30);
+
+        expect(player.moment).toBe(10);
+      });
+
+      it('is ignored with no Video to control', async () => {
+        await controller.videoChanged(null);
+
+        expect(() => controller.scrubTo(30)).not.toThrow();
+        expect(player.moment).toBe(0);
+      });
+    });
+  });
+
   describe('holding a key down', () => {
     it('does not flip Space or backtick back and forth, but still keeps them from the site', () => {
       controller.keyPress({ key: '`', shift: false });

@@ -37,11 +37,25 @@ export interface PanelView {
   loops: { id: string; name: string; start: string; end: string; active: boolean }[];
 }
 
+/** What the Practice Bar draws, in seconds: it has no rules of its own, only positions to place. */
+export interface BarView {
+  /** The Video's length; 0 while it isn't known yet. */
+  length: number;
+  /** The current moment. */
+  moment: number;
+  /** In time order. */
+  markers: { moment: number; /** The number key that jumps here (1–9), if any. */ number: number | null }[];
+  /** In the order they were made. */
+  loops: { start: number; end: number; active: boolean }[];
+}
+
 export interface ViewState {
   /** The badge on the Video; null while the tool is off. */
   badge: { moment: string | null; speed: string | null; loop: string | null; gap: string | null } | null;
   /** The current pop-up message, if any. */
   popup: string | null;
+  /** The Practice Bar; null while the tool is off or there is no Video. */
+  bar: BarView | null;
   /** The panel; null while it is closed or the tool is off. */
   panel: PanelView | null;
   /** The Library, shown in the panel; null whenever the panel is. */
@@ -72,6 +86,12 @@ export interface PracticeController {
    * fails, a pop-up says so instead. Does nothing while the tool is off.
    */
   exportLibrary(save: (file: LibraryExport) => void | Promise<void>): Promise<void>;
+  /**
+   * Moves to a moment picked on the Practice Bar, with the same rules as a jump: kept within the
+   * Video, and switching the Active Loop off if it lands past the Loop's end. Ignored while the
+   * tool is off or there is no Video.
+   */
+  scrubTo(moment: number): void;
   /** Call often (every ~25ms): it keeps the badge and pop-ups current and repeats the Active Loop. */
   tick(): void;
   view(): ViewState;
@@ -523,15 +543,30 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
     };
   }
 
-  function nudge(player: Player, seconds: number) {
+  /** Moves to `target` seconds, kept within the Video, switching the Active Loop off if that is past its end. */
+  function moveWithinVideo(player: Player, target: number) {
     const length = player.duration();
-    const target = Math.max(0, player.currentTime() + seconds);
+    const floored = Math.max(0, target);
     // A length of 0 means the Video's length isn't known yet, so there is no end to stop at.
-    const bounded = length > 0 ? Math.min(length, target) : target;
+    const bounded = length > 0 ? Math.min(length, floored) : floored;
     const moment = roundMoment(bounded);
     const loopNote = switchOffLoopIfPassed(moment);
     player.jumpTo(moment);
     if (loopNote) showPopup(loopNote);
+  }
+
+  function nudge(player: Player, seconds: number) {
+    moveWithinVideo(player, player.currentTime() + seconds);
+  }
+
+  function barView(): BarView | null {
+    if (!player) return null;
+    return {
+      length: player.duration(),
+      moment: player.currentTime(),
+      markers: markersInTimeOrder().map((marker, index) => ({ moment: marker.moment, number: index < 9 ? index + 1 : null })),
+      loops: loops.map((loop) => ({ start: loop.start, end: loop.end, active: loop.id === activeLoopId })),
+    };
   }
 
   if (resumeFromLibrary) openPanel();
@@ -648,6 +683,9 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
         showPopup('Could not export the Library');
       }
     },
+    scrubTo(moment) {
+      if (on && player) moveWithinVideo(player, moment);
+    },
     tick() {
       expirePopup();
       const loop = activeLoop();
@@ -659,6 +697,7 @@ export function createPracticeController({ store, clock, resumeFromLibrary = fal
         ? { moment: badgeMoment(), speed: player ? speedLabel(player.speed()) : null, loop: loopLabel(), gap: gapLabel() }
         : null,
       popup: popup?.message ?? null,
+      bar: on ? barView() : null,
       panel: on && panelOpen ? panelView() : null,
       library: on && panelOpen ? libraryView() : null,
       videoId,

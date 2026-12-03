@@ -1,4 +1,5 @@
 import { pluralize } from '../controller/format';
+import { createPracticeBar } from './practice-bar';
 import type { LibraryEntry, LibraryExport, LibraryView, PanelCommand, PanelView, ViewState } from '../controller/practice-controller';
 
 const STYLE = `
@@ -72,11 +73,14 @@ export interface OverlayLayout {
   badge: 'left' | 'center';
   /** Width to leave clear at the Video's right edge when the panel sits beside it, for the site's own buttons there. */
   rightClearance: number;
+  /** How far above the Video's bottom edge the full Practice Bar sits, to clear the site's own controls. */
+  barOffset: number;
 }
 
-export const YOUTUBE_LAYOUT: OverlayLayout = { badge: 'left', rightClearance: 0 };
+/** YouTube's own controls fill the bottom of its player (about 48px, more in full-screen). */
+export const YOUTUBE_LAYOUT: OverlayLayout = { badge: 'left', rightClearance: 0, barOffset: 64 };
 /** Instagram puts its Reels title at the top left of the Video, and its like and comment buttons just right of it. */
-export const INSTAGRAM_LAYOUT: OverlayLayout = { badge: 'center', rightClearance: 72 };
+export const INSTAGRAM_LAYOUT: OverlayLayout = { badge: 'center', rightClearance: 72, barOffset: 0 };
 
 export interface Overlay {
   /** Draws the view state over `anchor` (the Video), or over the whole window if there is none. */
@@ -86,6 +90,8 @@ export interface Overlay {
 /** The on-page UI: draws the view state in a shadow DOM so the site's styles can't interfere. */
 export function createOverlay(
   onCommand: (command: PanelCommand) => void,
+  /** Called with the moment picked by clicking or dragging on the Practice Bar. */
+  onScrub: (moment: number) => void,
   onExport: () => void,
   /** Called when a Library entry is clicked to open it in this tab, which reloads the page. */
   onOpenEntry: () => void,
@@ -100,6 +106,9 @@ export function createOverlay(
       <div class="popup" hidden></div>
     </div>
     <div class="panel" hidden></div>`;
+  // Appended after the panel's element and then the panel moved last, so the panel stays on top of the bar.
+  const practiceBar = createPracticeBar(shadow, onScrub);
+  shadow.append(shadow.querySelector('.panel')!);
 
   const layer = shadow.querySelector<HTMLElement>('.layer')!;
   layer.classList.toggle('badge-center', layout.badge === 'center');
@@ -263,6 +272,11 @@ export function createOverlay(
   document.addEventListener('fullscreenchange', attach);
   attach();
 
+  // Where the mouse is, to tell whether it is over the Video (the page's own events aren't ours to stop).
+  let pointer: { x: number; y: number } | null = null;
+  document.addEventListener('pointermove', (event) => (pointer = { x: event.clientX, y: event.clientY }), true);
+  document.documentElement.addEventListener('mouseleave', () => (pointer = null));
+
   return {
     render(view, anchor) {
       attach();
@@ -271,6 +285,8 @@ export function createOverlay(
       layer.style.top = `${rect?.top ?? 0}px`;
       layer.style.width = `${rect?.width ?? window.innerWidth}px`;
       layer.style.height = `${rect?.height ?? window.innerHeight}px`;
+
+      practiceBar.render(view.bar, rect, layout.barOffset, pointer);
 
       badge.hidden = !view.badge;
       moment.textContent = view.badge?.moment ?? 'no Video';
