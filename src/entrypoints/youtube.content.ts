@@ -23,7 +23,7 @@ export default defineContentScript({
 
     watchYouTubeVideo((video) => {
       active = video;
-      controller.videoChanged(video);
+      void controller.videoChanged(video);
       render();
     });
 

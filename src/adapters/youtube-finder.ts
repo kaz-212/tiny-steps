@@ -5,6 +5,8 @@ export interface ActiveVideo {
   address: string;
   player: Player;
   element: HTMLVideoElement;
+  /** The Video's title as shown on the page, as best we can read it. */
+  title: () => string | undefined;
 }
 
 const POLL_MS = 500;
@@ -24,7 +26,7 @@ export function watchYouTubeVideo(onChange: (video: ActiveVideo | null) => void)
     if (address === lastAddress && element === lastElement) return;
     lastAddress = address;
     lastElement = element;
-    onChange(element ? { address, element, player: createVideoPlayer(element) } : null);
+    onChange(element ? { address, element, player: createVideoPlayer(element), title: readTitle } : null);
   }
 
   check();
@@ -37,6 +39,12 @@ export function watchYouTubeVideo(onChange: (video: ActiveVideo | null) => void)
     window.removeEventListener('yt-navigate-finish', check);
     window.removeEventListener('popstate', check);
   };
+}
+
+/** YouTube puts the title in the tab title, e.g. "(2) Blackbird lesson - YouTube". Best effort. */
+function readTitle(): string | undefined {
+  const title = document.title.replace(/^\(\d+\)\s*/, '').replace(/\s*-\s*YouTube$/, '').trim();
+  return title || undefined;
 }
 
 /** The Shorts feed keeps several `<video>` elements, so pick the one most on screen. */

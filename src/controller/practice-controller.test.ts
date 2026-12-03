@@ -7,13 +7,15 @@ const YOUTUBE_VIDEO = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
 describe('Practice Controller', () => {
   let player: FakePlayer;
   let clock: FakeClock;
+  let store: FakeStore;
   let controller: PracticeController;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     player = new FakePlayer();
     clock = new FakeClock();
-    controller = createPracticeController({ store: new FakeStore(), clock });
-    controller.videoChanged({ address: YOUTUBE_VIDEO, player });
+    store = new FakeStore();
+    controller = createPracticeController({ store, clock });
+    await controller.videoChanged({ address: YOUTUBE_VIDEO, player });
   });
 
   describe('while the tool is off', () => {
@@ -261,6 +263,387 @@ describe('Practice Controller', () => {
       controller.keyPress({ key: '`', shift: false });
       expect(controller.keyPress({ key: 'x', shift: false })).toEqual({ handled: false });
       expect(player.moment).toBe(30);
+    });
+  });
+
+  describe('adding Markers with M', () => {
+    const press = (key: string, shift = false) => controller.keyPress({ key, shift });
+
+    beforeEach(() => {
+      press('`');
+    });
+
+    it('adds an auto-named Marker at the current moment, with a pop-up', () => {
+      player.moment = 12.46;
+
+      expect(press('m')).toEqual({ handled: true });
+
+      expect(controller.view().popup).toBe('Marker 1 added at 0:12.4');
+    });
+
+    it('names Markers Marker 1, Marker 2, Marker 3 in the order they are added', () => {
+      for (const moment of [30, 10, 20]) {
+        player.moment = moment;
+        press('m');
+      }
+
+      expect(controller.view().popup).toBe('Marker 3 added at 0:20.0');
+    });
+
+    it('also works when Caps Lock capitalises the letter', () => {
+      press('M');
+
+      expect(controller.view().popup).toBe('Marker 1 added at 0:00.0');
+    });
+
+    it('adds one Marker per press, not one per auto-repeat while the key is held', () => {
+      press('m');
+      expect(controller.keyPress({ key: 'm', shift: false, repeat: true })).toEqual({ handled: true });
+      player.moment = 5;
+      press('m');
+
+      expect(controller.view().popup).toBe('Marker 2 added at 0:05.0');
+    });
+
+    it('is left to the site while the tool is off, or with no Video to control', () => {
+      controller.videoChanged(null);
+      expect(press('m')).toEqual({ handled: false });
+
+      controller.videoChanged({ address: YOUTUBE_VIDEO, player });
+      press('`');
+      expect(press('m')).toEqual({ handled: false });
+    });
+  });
+
+  describe('jumping to Markers with 1 to 9', () => {
+    const press = (key: string) => controller.keyPress({ key, shift: false });
+    const addMarkerAt = (moment: number) => {
+      player.moment = moment;
+      press('m');
+    };
+
+    beforeEach(() => {
+      press('`');
+    });
+
+    it('jumps to the Marker, with a pop-up', () => {
+      addMarkerAt(12.46);
+      player.moment = 40;
+
+      expect(press('1')).toEqual({ handled: true });
+
+      expect(player.moment).toBe(12.46);
+      expect(controller.view().popup).toBe('Jumped to Marker 1 at 0:12.4');
+    });
+
+    it('numbers Markers in time order, not the order they were added', () => {
+      addMarkerAt(30);
+      addMarkerAt(10);
+      addMarkerAt(20);
+
+      press('1');
+      expect(player.moment).toBe(10);
+      press('2');
+      expect(player.moment).toBe(20);
+      press('3');
+      expect(player.moment).toBe(30);
+      expect(controller.view().popup).toBe('Jumped to Marker 1 at 0:30.0');
+    });
+
+    it('does not change whether the Video is playing', () => {
+      addMarkerAt(5);
+      player.isPaused = true;
+      press('1');
+      expect(player.isPaused).toBe(true);
+
+      player.isPaused = false;
+      press('1');
+      expect(player.isPaused).toBe(false);
+    });
+
+    it('reaches only the first nine Markers', () => {
+      for (let i = 1; i <= 10; i++) addMarkerAt(i * 10);
+
+      press('9');
+      expect(player.moment).toBe(90);
+    });
+
+    it('says so, and stays put, when there is no such Marker, still keeping the key from the site', () => {
+      addMarkerAt(10);
+      player.moment = 25;
+
+      expect(press('2')).toEqual({ handled: true });
+
+      expect(player.moment).toBe(25);
+      expect(controller.view().popup).toBe('No Marker 2');
+    });
+
+    it('leaves 0 and the digits with Shift to the site', () => {
+      expect(press('0')).toEqual({ handled: false });
+      expect(controller.keyPress({ key: '!', shift: true })).toEqual({ handled: false });
+    });
+
+    it('is left to the site while the tool is off, or with no Video to control', () => {
+      addMarkerAt(10);
+      controller.videoChanged(null);
+      expect(press('1')).toEqual({ handled: false });
+
+      controller.videoChanged({ address: YOUTUBE_VIDEO, player });
+      press('`');
+      expect(press('1')).toEqual({ handled: false });
+    });
+  });
+
+  describe('remembering Markers', () => {
+    const OTHER_VIDEO = 'https://www.youtube.com/watch?v=abcdefghijk';
+    const press = (key: string) => controller.keyPress({ key, shift: false });
+    const recordFor = (videoId: string) => store.records.get(videoId);
+
+    /** A fresh controller, as after a page reload, sharing the same Store. */
+    async function reload(address = YOUTUBE_VIDEO) {
+      const reloaded = createPracticeController({ store, clock });
+      const reloadedPlayer = new FakePlayer();
+      await reloaded.videoChanged({ address, player: reloadedPlayer });
+      return { controller: reloaded, player: reloadedPlayer };
+    }
+
+    it('saves the Video\'s record automatically when a Marker is added', () => {
+      clock.ms = 5000;
+      press('`');
+      player.moment = 12.5;
+      press('m');
+
+      expect(recordFor('youtube:dQw4w9WgXcQ')).toMatchObject({
+        videoId: 'youtube:dQw4w9WgXcQ',
+        address: YOUTUBE_VIDEO,
+        lastOpened: 5000,
+        markers: [{ name: 'Marker 1', moment: 12.5 }],
+      });
+    });
+
+    it('gives each Marker its own ID', () => {
+      press('`');
+      press('m');
+      press('m');
+
+      const ids = recordFor('youtube:dQw4w9WgXcQ')!.markers.map((marker) => marker.id);
+      expect(new Set(ids).size).toBe(2);
+    });
+
+    it('does not save a record for a Video that has no Markers', async () => {
+      press('`');
+      await controller.videoChanged({ address: OTHER_VIDEO, player });
+      press(' ');
+
+      expect(store.records.size).toBe(0);
+    });
+
+    it('saves the title read from the page, or none if it cannot be read', async () => {
+      press('`');
+      await controller.videoChanged({ address: YOUTUBE_VIDEO, player, title: () => 'Blackbird lesson' });
+      press('m');
+      expect(recordFor('youtube:dQw4w9WgXcQ')?.title).toBe('Blackbird lesson');
+
+      await controller.videoChanged({ address: OTHER_VIDEO, player, title: () => undefined });
+      press('m');
+      expect(recordFor('youtube:abcdefghijk')?.title).toBeNull();
+    });
+
+    it('brings the Markers back after a page reload', async () => {
+      press('`');
+      player.moment = 30;
+      press('m');
+      player.moment = 10;
+      press('m');
+
+      const after = await reload();
+      after.controller.keyPress({ key: '`', shift: false });
+      after.controller.keyPress({ key: '2', shift: false });
+
+      expect(after.player.moment).toBe(30);
+    });
+
+    it.each([
+      'https://youtu.be/dQw4w9WgXcQ?t=42',
+      'https://www.youtube.com/shorts/dQw4w9WgXcQ',
+      'https://www.youtube.com/watch?list=PL123&v=dQw4w9WgXcQ',
+    ])('brings the Markers back on a visit from %s', async (address) => {
+      press('`');
+      player.moment = 30;
+      press('m');
+
+      const after = await reload(address);
+      after.controller.keyPress({ key: '`', shift: false });
+      after.controller.keyPress({ key: '1', shift: false });
+
+      expect(after.player.moment).toBe(30);
+    });
+
+    it('brings the Markers back when moving away to another Video and then returning', async () => {
+      press('`');
+      player.moment = 30;
+      press('m');
+
+      await controller.videoChanged({ address: OTHER_VIDEO, player });
+      press('1');
+      expect(controller.view().popup).toBe('No Marker 1');
+
+      await controller.videoChanged({ address: YOUTUBE_VIDEO, player });
+      press('1');
+      expect(player.moment).toBe(30);
+    });
+
+    it('keeps each Video\'s Markers apart', async () => {
+      press('`');
+      player.moment = 30;
+      press('m');
+      await controller.videoChanged({ address: OTHER_VIDEO, player });
+      player.moment = 7;
+      press('m');
+
+      expect(recordFor('youtube:dQw4w9WgXcQ')?.markers.map((m) => m.moment)).toEqual([30]);
+      expect(recordFor('youtube:abcdefghijk')?.markers).toMatchObject([{ name: 'Marker 1', moment: 7 }]);
+    });
+
+    it('names the next Marker with the next unused number', async () => {
+      const markers = [
+        { id: 'a', name: 'Marker 1', moment: 5 },
+        { id: 'b', name: 'bar 9 fill', moment: 9 },
+        { id: 'c', name: 'Marker 3', moment: 12 },
+      ];
+      store.records.set('youtube:dQw4w9WgXcQ', {
+        videoId: 'youtube:dQw4w9WgXcQ',
+        address: YOUTUBE_VIDEO,
+        title: null,
+        lastOpened: 0,
+        markers,
+      });
+      const after = await reload();
+      after.controller.keyPress({ key: '`', shift: false });
+
+      after.controller.keyPress({ key: 'm', shift: false });
+      expect(after.controller.view().popup).toBe('Marker 2 added at 0:00.0');
+      after.controller.keyPress({ key: 'm', shift: false });
+      expect(after.controller.view().popup).toBe('Marker 4 added at 0:00.0');
+    });
+
+    it('keeps the saved Markers when one is added after a revisit', async () => {
+      press('`');
+      player.moment = 30;
+      press('m');
+
+      const after = await reload();
+      after.controller.keyPress({ key: '`', shift: false });
+      after.player.moment = 5;
+      after.controller.keyPress({ key: 'm', shift: false });
+
+      expect(recordFor('youtube:dQw4w9WgXcQ')?.markers.map((m) => m.moment)).toEqual([30, 5]);
+    });
+
+    it('records when the Video was last opened, on a revisit with the tool on', async () => {
+      press('`');
+      press('m');
+      clock.ms = 90_000;
+
+      const after = await reload();
+      expect(recordFor('youtube:dQw4w9WgXcQ')?.lastOpened).toBe(0);
+      after.controller.keyPress({ key: '`', shift: false });
+
+      expect(recordFor('youtube:dQw4w9WgXcQ')?.lastOpened).toBe(90_000);
+    });
+
+    it('does not touch a saved record while the tool is off', async () => {
+      press('`');
+      press('m');
+      clock.ms = 90_000;
+
+      await reload();
+
+      expect(recordFor('youtube:dQw4w9WgXcQ')?.lastOpened).toBe(0);
+    });
+
+    it('waits for the saved Markers to load rather than overwriting them, still keeping the keys from the site', async () => {
+      press('`');
+      player.moment = 30;
+      press('m');
+      const slowStore = new FakeStore();
+      slowStore.records = store.records;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const originalLoad = slowStore.load.bind(slowStore);
+      slowStore.load = async (videoId) => {
+        await gate;
+        return originalLoad(videoId);
+      };
+      const reloaded = createPracticeController({ store: slowStore, clock });
+      const reloadedPlayer = new FakePlayer();
+      const loading = reloaded.videoChanged({ address: YOUTUBE_VIDEO, player: reloadedPlayer });
+      reloaded.keyPress({ key: '`', shift: false });
+
+      expect(reloaded.keyPress({ key: 'm', shift: false })).toEqual({ handled: true });
+      expect(reloaded.view().popup).toBe('Still loading this Video\'s Markers');
+      expect(slowStore.records.get('youtube:dQw4w9WgXcQ')?.markers).toHaveLength(1);
+
+      release();
+      await loading;
+      reloaded.keyPress({ key: '1', shift: false });
+      expect(reloadedPlayer.moment).toBe(30);
+    });
+
+    it('ignores a load that finishes after the Video has changed again', async () => {
+      press('`');
+      player.moment = 30;
+      press('m');
+      const lateStore = new FakeStore();
+      lateStore.records = store.records;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const originalLoad = lateStore.load.bind(lateStore);
+      lateStore.load = async (videoId) => {
+        if (videoId === 'youtube:dQw4w9WgXcQ') await gate;
+        return originalLoad(videoId);
+      };
+      const reloaded = createPracticeController({ store: lateStore, clock });
+      const reloadedPlayer = new FakePlayer();
+      const first = reloaded.videoChanged({ address: YOUTUBE_VIDEO, player: reloadedPlayer });
+      await reloaded.videoChanged({ address: OTHER_VIDEO, player: reloadedPlayer });
+      reloaded.keyPress({ key: '`', shift: false });
+      release();
+      await first;
+
+      reloaded.keyPress({ key: '1', shift: false });
+      expect(reloadedPlayer.moment).toBe(0);
+      expect(reloaded.view().popup).toBe('No Marker 1');
+    });
+
+    it('says so, and adds nothing, when the saved Markers cannot be loaded', async () => {
+      const brokenStore = new FakeStore();
+      brokenStore.load = async () => {
+        throw new Error('storage unavailable');
+      };
+      const broken = createPracticeController({ store: brokenStore, clock });
+      await broken.videoChanged({ address: YOUTUBE_VIDEO, player });
+      broken.keyPress({ key: '`', shift: false });
+
+      expect(broken.keyPress({ key: 'm', shift: false })).toEqual({ handled: true });
+
+      expect(broken.view().popup).toBe('Could not load this Video\'s Markers');
+      expect(brokenStore.records.size).toBe(0);
+    });
+
+    it('says so when a Marker cannot be saved', async () => {
+      const brokenStore = new FakeStore();
+      brokenStore.save = async () => {
+        throw new Error('storage full');
+      };
+      const broken = createPracticeController({ store: brokenStore, clock });
+      await broken.videoChanged({ address: YOUTUBE_VIDEO, player });
+      broken.keyPress({ key: '`', shift: false });
+
+      broken.keyPress({ key: 'm', shift: false });
+      await new Promise((resolve) => setTimeout(resolve));
+
+      expect(broken.view().popup).toBe('Could not save this Video\'s Markers');
     });
   });
 

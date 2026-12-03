@@ -1,6 +1,6 @@
 import { formatMoment } from './format';
 import { recognizeVideo } from './video-id';
-import type { Clock, Player, Store } from './ports';
+import type { Clock, Marker, Player, Store } from './ports';
 
 export interface KeyPress {
   /** `KeyboardEvent.key`, e.g. `` ` ``, ` ` (Space), `m`. */
@@ -24,9 +24,20 @@ export interface ViewState {
   videoId: string | null;
 }
 
+export interface VideoOnPage {
+  address: string;
+  player: Player;
+  /** Reads the Video's title from the page, if it can; called when saving, once the page has settled. */
+  title?: () => string | undefined;
+}
+
 export interface PracticeController {
   keyPress(press: KeyPress): KeyResult;
-  videoChanged(video: { address: string; player: Player } | null): void;
+  /**
+   * Reports the Video now on the page (or none). Resolves once the Video's saved Markers have
+   * been loaded, which is when Marker keys start working for it.
+   */
+  videoChanged(video: VideoOnPage | null): Promise<void>;
   /** Call regularly (every ~100ms) so the badge and pop-ups stay current. */
   tick(): void;
   view(): ViewState;
@@ -45,6 +56,8 @@ const NUDGES: Record<string, (shift: boolean) => number> = {
   z: (shift) => (shift ? -5 : -1),
   x: (shift) => (shift ? 5 : 1),
 };
+const MARKER_JUMP_KEYS = /^[1-9]$/;
+const MARKER_NAME = /^Marker (\d+)$/;
 const NORMAL_SPEED = 1;
 const SPEED_STEP_PERCENT = 5;
 const MIN_SPEED_PERCENT = 25;
@@ -54,10 +67,30 @@ function speedLabel(speed: number): string {
   return `${Math.round(speed * 100)}%`;
 }
 
-export function createPracticeController({ clock }: PracticeControllerDeps): PracticeController {
+/** "Marker N" for the smallest N not already taken by an auto-named Marker. */
+function nextMarkerName(markers: Marker[]): string {
+  const taken = new Set(markers.map((marker) => Number(MARKER_NAME.exec(marker.name)?.[1])));
+  let number = 1;
+  while (taken.has(number)) number++;
+  return `Marker ${number}`;
+}
+
+/** Round off float noise (4.3 + 0.1) so moments stay tidy. */
+function tidy(moment: number): number {
+  return Math.round(moment * 1000) / 1000;
+}
+
+export function createPracticeController({ store, clock }: PracticeControllerDeps): PracticeController {
   let on = false;
   let player: Player | null = null;
   let videoId: string | null = null;
+  let address = '';
+  let readTitle: VideoOnPage['title'];
+  /** The current Video's Markers, in the order they were added. Valid only once `markersState` is "loaded". */
+  let markers: Marker[] = [];
+  let markersState: 'loading' | 'loaded' | 'failed' = 'loading';
+  /** True once the Store holds a record for the current Video. */
+  let hasRecord = false;
   let popup: { message: string; until: number } | null = null;
 
   function showPopup(message: string) {
@@ -83,13 +116,69 @@ export function createPracticeController({ clock }: PracticeControllerDeps): Pra
     showPopup(`Speed ${clamped}%`);
   }
 
+  function saveRecord() {
+    if (!videoId) return;
+    hasRecord = true;
+    store
+      .save({
+        videoId,
+        address,
+        title: readTitle?.() ?? null,
+        lastOpened: clock.now(),
+        markers,
+      })
+      .catch(() => showPopup("Could not save this Video's Markers"));
+  }
+
+  async function loadMarkers(forVideoId: string) {
+    let record;
+    try {
+      record = await store.load(forVideoId);
+    } catch {
+      if (videoId === forVideoId) markersState = 'failed';
+      return;
+    }
+    // The musician may have moved on while the Store was answering.
+    if (videoId !== forVideoId) return;
+    markers = record?.markers ?? [];
+    markersState = 'loaded';
+    hasRecord = record !== undefined;
+    if (on && hasRecord) saveRecord();
+  }
+
+  /** Markers need the saved ones loaded first; otherwise adding one could overwrite them. */
+  function markersReady(): boolean {
+    if (markersState === 'loading') showPopup("Still loading this Video's Markers");
+    if (markersState === 'failed') showPopup("Could not load this Video's Markers");
+    return markersState === 'loaded';
+  }
+
+  function addMarker(player: Player) {
+    if (!markersReady()) return;
+    const marker = { id: crypto.randomUUID(), name: nextMarkerName(markers), moment: tidy(player.currentTime()) };
+    markers = [...markers, marker];
+    saveRecord();
+    showPopup(`${marker.name} added at ${formatMoment(marker.moment)}`);
+  }
+
+  function jumpToMarker(player: Player, number: number) {
+    if (!markersReady()) return;
+    const ordered = [...markers].sort((a, b) => a.moment - b.moment);
+    const marker = ordered[number - 1];
+    if (!marker) {
+      showPopup(`No Marker ${number}`);
+      return;
+    }
+    player.jumpTo(marker.moment);
+    showPopup(`Jumped to ${marker.name} at ${formatMoment(marker.moment)}`);
+  }
+
   function nudge(player: Player, seconds: number) {
     const length = player.duration();
     const target = Math.max(0, player.currentTime() + seconds);
     // A length of 0 means the Video's length isn't known yet, so there is no end to stop at.
     const bounded = length > 0 ? Math.min(length, target) : target;
-    // Round off float noise (4.3 + 0.1) so moments stay tidy.
-    player.jumpTo(Math.round(bounded * 1000) / 1000);
+    player.jumpTo(tidy(bounded));
   }
 
   return {
@@ -99,6 +188,7 @@ export function createPracticeController({ clock }: PracticeControllerDeps): Pra
         on = !on;
         if (on && !player) showPopup('No Video found');
         if (!on) resetSpeed(player);
+        if (on && markersState === 'loaded' && hasRecord) saveRecord();
         return { handled: true };
       }
       if (on && player && key === ' ') {
@@ -109,6 +199,14 @@ export function createPracticeController({ clock }: PracticeControllerDeps): Pra
       }
       if (on && player && (key === '-' || key === '=')) {
         changeSpeed(player, key === '-' ? -SPEED_STEP_PERCENT : SPEED_STEP_PERCENT);
+        return { handled: true };
+      }
+      if (on && player && key.toLowerCase() === 'm') {
+        if (!repeat) addMarker(player);
+        return { handled: true };
+      }
+      if (on && player && MARKER_JUMP_KEYS.test(key)) {
+        jumpToMarker(player, Number(key));
         return { handled: true };
       }
       const nudgeSeconds = NUDGES[key.toLowerCase()]?.(shift);
@@ -127,8 +225,16 @@ export function createPracticeController({ clock }: PracticeControllerDeps): Pra
         resetSpeed(player);
         if (nextPlayer !== player) resetSpeed(nextPlayer);
       }
+      const videoIdChanged = nextVideoId !== videoId;
       videoId = nextVideoId;
       player = nextPlayer;
+      address = video?.address ?? '';
+      readTitle = video?.title;
+      if (!videoIdChanged) return Promise.resolve();
+      markers = [];
+      markersState = 'loading';
+      hasRecord = false;
+      return nextVideoId ? loadMarkers(nextVideoId) : Promise.resolve();
     },
     tick: expirePopup,
     view: () => ({

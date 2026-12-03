@@ -17,7 +17,6 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 - [ ] Press `` ` ``. A badge appears on the Video showing "Tiny Steps" and the current moment, and the moment keeps up as the Video plays.
 - [ ] Press `Space`. The Video pauses; press again and it plays. YouTube's own play/pause doesn't also fire (no double toggle, including when you release the key).
 - [ ] Hold `Space` down. The Video pauses once and stays paused (no flicker, no 2x-speed from YouTube).
-- [ ] Press `m`. YouTube still mutes (the tool doesn't use `m` yet, so it is left for the site).
 - [ ] Press `` ` `` again. The badge disappears and YouTube's own keys work again.
 
 ### Speed
@@ -32,6 +31,18 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 - [ ] Press `z` / `x`: back / forward 1s. With `Shift`: 5s.
 - [ ] Near the start (e.g. 0:03), `Shift+Z` stops at 0:00. Near the end, `Shift+X` stops at the end of the Video.
 - [ ] YouTube's own keys for these (`s`, `x`, etc.) don't also fire while the tool is on.
+
+### Markers
+- [ ] Press `m` at some moment. A pop-up says "Marker 1 added at 0:12.4" (the moment you were at). YouTube doesn't also mute.
+- [ ] Add more Markers out of order (e.g. at 0:30, then 0:10, then 0:20): they're named "Marker 2", "Marker 3", and so on.
+- [ ] Press `1`, `2`, `3`: the Video jumps to the earliest, middle and latest Marker (time order, not the order added), with a "Jumped to …" pop-up. YouTube's own `1`–`9` jumps don't also fire.
+- [ ] Press a number with no Marker (e.g. `7`): a "No Marker 7" pop-up shows and the Video stays where it is.
+- [ ] Hold `m` down: only one Marker is added.
+- [ ] Reload the tab, press `` ` ``, press `1`: the Video jumps to the first Marker.
+- [ ] Open the same Video as `youtu.be/<id>?t=42` (or `/shorts/<id>`) and switch on: the same Markers are there.
+- [ ] Open a different Video, press `1`: "No Marker 1". Go back to the first Video: its Markers are back.
+- [ ] Switch the tool off: `m` and `1`–`9` go back to YouTube (mute, jump to 10%…).
+- [ ] In `chrome://extensions`, open the extension's service worker/DevTools Application → Storage → Extension storage (or `chrome.storage.local.get()` in the console): the Video's record has its ID, address, title, last-opened time and Markers.
 
 ### Typing in text fields
 - [ ] Switch on, click the search box (or a comment box) and type `` ` `` and spaces. They are typed as normal and the tool doesn't react.
