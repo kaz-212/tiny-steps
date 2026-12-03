@@ -1,13 +1,6 @@
 import { createVideoPlayer } from './video-player';
-import type { Player } from '../controller/ports';
-
-export interface ActiveVideo {
-  address: string;
-  player: Player;
-  element: HTMLVideoElement;
-  /** The Video's title as shown on the page, as best we can read it. */
-  title: () => string | undefined;
-}
+import { visibleArea } from './visible-area';
+import type { ActiveVideo } from './active-video';
 
 const POLL_MS = 500;
 
@@ -59,11 +52,4 @@ function findVideoElement(): HTMLVideoElement | null {
     }
   }
   return best ?? document.querySelector('video.html5-main-video');
-}
-
-function visibleArea(element: Element): number {
-  const rect = element.getBoundingClientRect();
-  const width = Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0);
-  const height = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0);
-  return width > 0 && height > 0 ? width * height : 0;
 }

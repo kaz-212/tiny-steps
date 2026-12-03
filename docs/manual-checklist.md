@@ -114,3 +114,49 @@ and pick `.output/chrome-mv3`. After a rebuild, press reload on the extension an
 
 ### Fullscreen
 - [ ] With the tool on, enter fullscreen (`f`). The badge is still visible.
+
+## Instagram
+
+Needs a logged-in Instagram session. Instagram changes its page without notice: if something here
+stops working, the fix belongs in `src/adapters/instagram-finder.ts` (finding the Video) or the
+Instagram layout in `src/ui/overlay.ts` (where the badge and panel sit).
+
+### Off by default
+- [ ] Open a Reel (`instagram.com/reel/<code>/`). No badge appears, and Instagram's own keys work (`m` mutes, `Space` plays/pauses).
+- [ ] Reload the extension and the tab after a rebuild: Instagram pages still load normally.
+
+### Switching on and off
+- [ ] Press `` ` ``. A badge appears at the top centre of the Reel (clear of Instagram's "Reels" title) showing "Tiny Steps" and the current moment, which keeps up as the Reel plays.
+- [ ] Press `Space`: the Reel pauses; again and it plays. Instagram's own play/pause doesn't also fire. Press `` ` `` again: the badge goes and Instagram's keys come back.
+- [ ] On the Instagram home page or a profile (no Video), press `` ` ``: a "No Video found" pop-up shows, then the badge reads "no Video". Open a Reel from there with the tool on: the badge follows it.
+
+### Marker
+- [ ] Press `m` mid-Reel: a pop-up says "Marker 1 added at …" and Instagram doesn't also mute. Add two more, press `1`, `2`, `3`: the Reel jumps between them in time order.
+- [ ] Reload, press `` ` ``, press `1`: the Reel jumps to the first Marker.
+- [ ] The same Reel opened three ways shows the same Markers: from your Saved grid (the pop-up window, address `/p/<code>/`), from the profile (`/reel/<code>/`) and from the Reels tab (`/reel/<code>/`).
+- [ ] Pasting `instagram.com/reels/<code>/` (with `reels`) or a link with `?igsh=…` on the end shows the same Markers too.
+
+### Loop with Gap
+- [ ] Press `[` then `]` over a phrase: a "Loop 1 made" pop-up, the badge shows the Loop, and the phrase repeats. Instagram's own end-of-Reel replay doesn't interfere.
+- [ ] Press `g` until "Gap 2s": the Loop plays, pauses in silence with the badge counting down, then restarts by itself. `Space` during the Gap stops it.
+- [ ] Trim with `,` `.` `<` `>`; `L` switches the Loop off and on; `R` restarts it.
+
+### Speed
+- [ ] `-` / `=` change Speed in 5% steps and the pitch stays the same at 50%. Instagram doesn't put the speed back on its own while the Reel plays.
+- [ ] Set Speed below 100%, then scroll to the next Reel: it plays at 100% (badge `100%`). Scroll back: still 100%.
+
+### Panel and Library
+- [ ] Press `p`: the panel opens beside the Reel, not over it, and clear of Instagram's like/comment/share buttons (at normal window width). In a narrow window it opens below the Reel or, failing that, over the Video's right edge; it never runs off the bottom of the window.
+- [ ] Markers and Loops show in the panel and update as you add them; rename, jump, activate and delete work. Typing a name doesn't trigger Instagram's keys.
+- [ ] The Library lists the Reel with "Instagram", its Marker and Loop counts and "just now". Add a Marker to a second Reel: both are listed, most recent first, and the one you are on is highlighted.
+- [ ] Click the other Reel's entry: the page loads it with the badge showing and the panel still open (no `` ` `` or `p` needed). Reload: the tool is off.
+- [ ] Click "Export": the file downloads and includes the Reels (`instagram:<code>` IDs and addresses).
+- [ ] Extension storage: the Reel's record has an `instagram:<code>` ID, the address it was last opened at, a title (or none) and its Markers and Loops.
+
+### Scrolling to the next Reel
+- [ ] On the Reels tab, switch the tool on, then scroll down through several Reels without pressing `` ` ``. The tool stays on, the badge follows the Reel on screen, and `Space` pauses that Reel, not the one scrolled past.
+- [ ] Add a Marker on a Reel, scroll on, then scroll back: the first Reel's Marker is still there (`1` jumps to it); the Reel in between says "No Marker 1".
+- [ ] While scrolling, the badge never sticks to a Reel that has scrolled away, and the Markers of one Reel are never applied to another.
+- [ ] Open a Reel from your Saved grid, close the pop-up, open another: the badge follows each one.
+- [ ] Pause a Reel with `Space`, then use `a` / `z`: it nudges that Reel (the paused one is still found).
+- [ ] Revisit a Reel you practised earlier (from the Saved grid): its Markers and Loops are back as soon as the tool is on.
