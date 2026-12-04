@@ -9,7 +9,7 @@ One playable piece of online media being studied, such as a single Instagram Ree
 _Avoid_: Clip, reel, post, track
 
 **Library**:
-The list of every Video the musician has added a Marker or Loop to. It holds links back to the Videos, not copies of them. A Video leaves it when its last Marker and Loop are deleted, or when the musician removes it.
+The list of every Video the musician has added a Marker or Loop to, with those Markers and Loops. It holds links back to the Videos, not copies of them. A Video leaves it when its last Marker and Loop are deleted, or when the musician removes it.
 _Avoid_: Bank, repository, collection, saved (that is Instagram's own "Saved" list)
 
 **Marker**:
