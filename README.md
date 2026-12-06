@@ -9,7 +9,7 @@ A browser extension for transcribing music from YouTube videos and Instagram Ree
 
 Nothing is downloaded. It works in Chrome and other Chromium-based browsers (Brave, Edge, Arc and so on).
 
-<!-- Screenshot: the badge, Practice Bar and panel on a YouTube video. -->
+<img src="docs/images/overview.png" alt="Tiny Steps on a YouTube video: the badge at the top left shows the time, 80% Speed, an active Loop and a 1s Gap; the Practice Bar along the bottom shows three numbered Markers and the Loop; the panel on the right lists the Markers, Loops and Library." width="900">
 
 ## Features
 
