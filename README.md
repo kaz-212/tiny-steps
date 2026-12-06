@@ -187,3 +187,7 @@ Project docs:
 - [`CONTEXT.md`](CONTEXT.md): the vocabulary (Video, Marker, Loop, Gap, Pre-roll …), used throughout the code and docs.
 - [`docs/adr/`](docs/adr/): architecture decisions, such as why Tiny Steps controls the live page instead of downloading.
 - [`docs/manual-checklist.md`](docs/manual-checklist.md): the hand checks for each site, for anything the automated tests can't reach.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
