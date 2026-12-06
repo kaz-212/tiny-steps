@@ -2,6 +2,7 @@
   "name": "tiny-steps",
   "description": "Keyboard-first practice controls (Markers, Loops, Speed) for YouTube and Instagram videos",
   "private": true,
+  "license": "MIT",
   "version": "0.1.0",
   "type": "module",
   "scripts": {
